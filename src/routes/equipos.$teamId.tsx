@@ -43,7 +43,7 @@ function TeamPage() {
   const roster = getPlayersByTeam(team.id);
   const standings = getStandings();
   const pos = standings.findIndex((r) => r.team.id === team.id);
-  const row = standings[pos];
+  const row = standings[pos]!;
   const teamGames = games.filter((g) => g.homeId === team.id || g.awayId === team.id);
 
   return (

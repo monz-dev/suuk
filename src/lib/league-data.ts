@@ -98,8 +98,8 @@ export const players: Player[] = teams.flatMap((team, ti) => {
       id: `${team.id}-${i + 1}`,
       teamId: team.id,
       name: `${firstNames[(ti * 3 + i * 7) % firstNames.length]} ${lastNames[(ti * 5 + i * 3) % lastNames.length]}`,
-      number: [4, 5, 7, 8, 10, 11, 13, 23][i],
-      position: positions[i % positions.length],
+      number: [4, 5, 7, 8, 10, 11, 13, 23][i]!,
+      position: positions[i % positions.length]!,
       games,
       points: Math.round(ppg * games),
       rebounds: Math.round((2 + rand() * 9) * games),
@@ -131,13 +131,13 @@ export const games: Game[] = pairings.flatMap((round, ri) => {
     const base: Game = {
       id: `j${ri + 1}-${gi + 1}`,
       round: ri + 1,
-      date: roundDates[ri],
-      time: times[gi],
-      venue: venues[gi % venues.length],
+      date: roundDates[ri]!,
+      time: times[gi]!,
+      venue: venues[gi % venues.length]!,
       homeId,
       awayId,
       status: "programado",
-      referee: referees[gi % referees.length].name,
+      referee: referees[gi % referees.length]!.name,
     };
     if (ri < 6) {
       return {

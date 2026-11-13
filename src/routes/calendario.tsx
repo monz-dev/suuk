@@ -33,7 +33,7 @@ function CalendarPage() {
               <header className="flex items-center justify-between bg-navy px-5 py-3 text-navy-foreground">
                 <h2 className="text-xl font-bold uppercase">{formatLongDate(date)}</h2>
                 <span className="font-display text-sm font-semibold uppercase tracking-wider text-orange">
-                  Jornada {day[0].round}
+                  Jornada {day[0]?.round}
                 </span>
               </header>
               <ul className="divide-y">
