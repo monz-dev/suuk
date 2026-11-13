@@ -10,33 +10,149 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CalendarioRouteImport } from './routes/calendario'
+import { Route as EstadisticasRouteImport } from './routes/estadisticas'
+import { Route as ResultadosRouteImport } from './routes/resultados'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminEquiposRouteImport } from './routes/admin.equipos'
+import { Route as AdminPartidosRouteImport } from './routes/admin.partidos'
+import { Route as EquiposIndexRouteImport } from './routes/equipos.index'
+import { Route as EquiposTeamIdRouteImport } from './routes/equipos.$teamId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalendarioRoute = CalendarioRouteImport.update({
+  id: '/calendario',
+  path: '/calendario',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EstadisticasRoute = EstadisticasRouteImport.update({
+  id: '/estadisticas',
+  path: '/estadisticas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResultadosRoute = ResultadosRouteImport.update({
+  id: '/resultados',
+  path: '/resultados',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminEquiposRoute = AdminEquiposRouteImport.update({
+  id: '/equipos',
+  path: '/equipos',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPartidosRoute = AdminPartidosRouteImport.update({
+  id: '/partidos',
+  path: '/partidos',
+  getParentRoute: () => AdminRoute,
+} as any)
+const EquiposIndexRoute = EquiposIndexRouteImport.update({
+  id: '/equipos/',
+  path: '/equipos/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquiposTeamIdRoute = EquiposTeamIdRouteImport.update({
+  id: '/equipos/$teamId',
+  path: '/equipos/$teamId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/calendario': typeof CalendarioRoute
+  '/estadisticas': typeof EstadisticasRoute
+  '/resultados': typeof ResultadosRoute
+  '/admin/equipos': typeof AdminEquiposRoute
+  '/admin/partidos': typeof AdminPartidosRoute
+  '/equipos/$teamId': typeof EquiposTeamIdRoute
+  '/admin/': typeof AdminIndexRoute
+  '/equipos/': typeof EquiposIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/calendario': typeof CalendarioRoute
+  '/estadisticas': typeof EstadisticasRoute
+  '/resultados': typeof ResultadosRoute
+  '/admin/equipos': typeof AdminEquiposRoute
+  '/admin/partidos': typeof AdminPartidosRoute
+  '/equipos/$teamId': typeof EquiposTeamIdRoute
+  '/admin': typeof AdminIndexRoute
+  '/equipos': typeof EquiposIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/calendario': typeof CalendarioRoute
+  '/estadisticas': typeof EstadisticasRoute
+  '/resultados': typeof ResultadosRoute
+  '/admin/equipos': typeof AdminEquiposRoute
+  '/admin/partidos': typeof AdminPartidosRoute
+  '/equipos/$teamId': typeof EquiposTeamIdRoute
+  '/admin/': typeof AdminIndexRoute
+  '/equipos/': typeof EquiposIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/calendario'
+    | '/estadisticas'
+    | '/resultados'
+    | '/admin/equipos'
+    | '/admin/partidos'
+    | '/equipos/$teamId'
+    | '/admin/'
+    | '/equipos/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/calendario'
+    | '/estadisticas'
+    | '/resultados'
+    | '/admin/equipos'
+    | '/admin/partidos'
+    | '/equipos/$teamId'
+    | '/admin'
+    | '/equipos'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/calendario'
+    | '/estadisticas'
+    | '/resultados'
+    | '/admin/equipos'
+    | '/admin/partidos'
+    | '/equipos/$teamId'
+    | '/admin/'
+    | '/equipos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
+  CalendarioRoute: typeof CalendarioRoute
+  EstadisticasRoute: typeof EstadisticasRoute
+  ResultadosRoute: typeof ResultadosRoute
+  EquiposTeamIdRoute: typeof EquiposTeamIdRoute
+  EquiposIndexRoute: typeof EquiposIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +164,94 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calendario': {
+      id: '/calendario'
+      path: '/calendario'
+      fullPath: '/calendario'
+      preLoaderRoute: typeof CalendarioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/estadisticas': {
+      id: '/estadisticas'
+      path: '/estadisticas'
+      fullPath: '/estadisticas'
+      preLoaderRoute: typeof EstadisticasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/resultados': {
+      id: '/resultados'
+      path: '/resultados'
+      fullPath: '/resultados'
+      preLoaderRoute: typeof ResultadosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/equipos': {
+      id: '/admin/equipos'
+      path: '/equipos'
+      fullPath: '/admin/equipos'
+      preLoaderRoute: typeof AdminEquiposRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/partidos': {
+      id: '/admin/partidos'
+      path: '/partidos'
+      fullPath: '/admin/partidos'
+      preLoaderRoute: typeof AdminPartidosRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/equipos/': {
+      id: '/equipos/'
+      path: '/equipos'
+      fullPath: '/equipos/'
+      preLoaderRoute: typeof EquiposIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipos/$teamId': {
+      id: '/equipos/$teamId'
+      path: '/equipos/$teamId'
+      fullPath: '/equipos/$teamId'
+      preLoaderRoute: typeof EquiposTeamIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface AdminRouteChildren {
+  AdminEquiposRoute: typeof AdminEquiposRoute
+  AdminPartidosRoute: typeof AdminPartidosRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminEquiposRoute: AdminEquiposRoute,
+  AdminPartidosRoute: AdminPartidosRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
+  CalendarioRoute: CalendarioRoute,
+  EstadisticasRoute: EstadisticasRoute,
+  ResultadosRoute: ResultadosRoute,
+  EquiposTeamIdRoute: EquiposTeamIdRoute,
+  EquiposIndexRoute: EquiposIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
