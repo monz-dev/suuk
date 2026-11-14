@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Facebook, Instagram, Mail, MapPin, Menu, ShieldCheck, ClipboardList } from "lucide-react";
+import { Mail, MapPin, Menu, ShieldCheck, ClipboardList } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -123,14 +123,6 @@ export function PublicShell({ children }: { children: ReactNode }) {
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="size-4 text-orange" /> contacto@ligacamargo.mx
-              </li>
-              <li className="flex gap-3 pt-2">
-                <a href="#" aria-label="Facebook" className="rounded-md bg-navy-foreground/10 p-2 hover:bg-orange">
-                  <Facebook className="size-4" />
-                </a>
-                <a href="#" aria-label="Instagram" className="rounded-md bg-navy-foreground/10 p-2 hover:bg-orange">
-                  <Instagram className="size-4" />
-                </a>
               </li>
             </ul>
           </div>
