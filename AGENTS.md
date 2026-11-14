@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- League data is read only through `src/lib/league-data.ts`; swap its functions for real queries when the existing database is connected, so screens keep the same types.
+- Referee area lives under `/arbitro` with its own layout (separate from `/admin` and the public shell) so it can later get its own access rules.
