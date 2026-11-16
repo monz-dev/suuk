@@ -1,10 +1,13 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { EmptyState, PublicQueryError } from "@/components/site/EmptyState";
+import { FilterChip } from "@/components/site/FilterChip";
 import { GameCard } from "@/components/site/GameCard";
 import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
-import { games } from "@/lib/league-data";
-import { FilterChip } from "@/components/site/FilterChip";
+import { formatLongDate } from "@/lib/public-data";
+import { matchesQuery } from "@/lib/public-queries";
 
 export const Route = createFileRoute("/resultados")({
   head: () => ({
@@ -17,48 +20,63 @@ export const Route = createFileRoute("/resultados")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  loader: async ({ context: { queryClient } }) => {
+    await queryClient.ensureQueryData(matchesQuery);
+  },
+  errorComponent: ({ error }) => <PublicQueryError error={error} />,
+  notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
   component: ResultsPage,
 });
 
 function ResultsPage() {
-  const played = games.filter((g) => g.status !== "programado");
-  const rounds = [...new Set(played.map((g) => g.round))].sort((a, b) => b - a);
-  const [round, setRound] = useState<number | "all">("all");
-  const list = round === "all" ? played : played.filter((g) => g.round === round);
-  const grouped = rounds
-    .filter((r) => round === "all" || r === round)
-    .map((r) => ({ round: r, items: list.filter((g) => g.round === r) }));
+  const { data: matches } = useSuspenseQuery(matchesQuery);
+  const finished = matches.filter((g) => g.status === "final");
+  // Agrupa por jornada cuando existe; si el partido no tiene jornada, por fecha.
+  const keyOf = (g: (typeof finished)[number]) => (g.round !== null ? `j${g.round}` : `d${g.date}`);
+  const groups = [...new Map(finished.map((g) => [keyOf(g), g])).entries()]
+    .map(([key, g]) => ({ key, label: g.round !== null ? `Jornada ${g.round}` : formatLongDate(g.date), date: g.date }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const [selected, setSelected] = useState<string>("all");
 
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Resultados" description="Marcadores de todos los partidos disputados, jornada por jornada." />
+      <PageHero eyebrow="Temporada 2026" title="Resultados" description="Marcadores de todos los partidos terminados." />
       <div className="mx-auto max-w-7xl px-4 py-10 md:px-6">
-        <div className="-mx-4 mb-8 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
-          <FilterChip active={round === "all"} onClick={() => setRound("all")}>
-            Todas
-          </FilterChip>
-          {rounds.map((r) => (
-            <FilterChip key={r} active={round === r} onClick={() => setRound(r)}>
-              Jornada {r}
-            </FilterChip>
-          ))}
-        </div>
-        <div className="space-y-12">
-          {grouped.map((group) => (
-            <section key={group.round}>
-              <h2 className="mb-4 flex items-center gap-3 text-2xl font-extrabold uppercase text-navy">
-                <span className="h-6 w-1.5 rounded-full bg-orange" /> Jornada {group.round}
-              </h2>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {group.items.map((g) => (
-                  <GameCard key={g.id} game={g} />
+        {finished.length === 0 ? (
+          <EmptyState title="Aún no hay partidos terminados">Los marcadores aparecerán aquí cuando el árbitro cierre cada partido.</EmptyState>
+        ) : (
+          <>
+            <div className="-mx-4 mb-8 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">
+              <FilterChip active={selected === "all"} onClick={() => setSelected("all")}>
+                Todas
+              </FilterChip>
+              {groups.map((g) => (
+                <FilterChip key={g.key} active={selected === g.key} onClick={() => setSelected(g.key)}>
+                  {g.label}
+                </FilterChip>
+              ))}
+            </div>
+            <div className="space-y-12">
+              {groups
+                .filter((g) => selected === "all" || g.key === selected)
+                .map((group) => (
+                  <section key={group.key}>
+                    <h2 className="mb-4 flex items-center gap-3 text-2xl font-extrabold uppercase text-navy">
+                      <span className="h-6 w-1.5 rounded-full bg-orange" /> {group.label}
+                    </h2>
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      {finished
+                        .filter((g) => keyOf(g) === group.key)
+                        .map((g) => (
+                          <GameCard key={g.id} game={g} />
+                        ))}
+                    </div>
+                  </section>
                 ))}
-              </div>
-            </section>
-          ))}
-        </div>
+            </div>
+          </>
+        )}
       </div>
     </PublicShell>
   );
 }
-

@@ -1,4 +1,3 @@
-import type { Team } from "@/lib/league-data";
 import { cn } from "@/lib/utils";
 
 const sizes = {
@@ -8,8 +7,25 @@ const sizes = {
   xl: "size-24 text-2xl",
 };
 
-/** Escudo simple del equipo; el color viene del dato del equipo (hue). */
-export function TeamBadge({ team, size = "md", className }: { team: Team; size?: keyof typeof sizes; className?: string }) {
+/** Lo mínimo que necesita el escudo; sirve para equipos reales y de ejemplo. */
+export interface BadgeTeam {
+  short: string;
+  hue: number;
+  logoUrl?: string | null;
+}
+
+/** Escudo del equipo: logo real si existe; si no, iniciales sobre el color del equipo. */
+export function TeamBadge({ team, size = "md", className }: { team: BadgeTeam; size?: keyof typeof sizes; className?: string }) {
+  if (team.logoUrl) {
+    return (
+      <img
+        src={team.logoUrl}
+        alt=""
+        aria-hidden="true"
+        className={cn("inline-block shrink-0 rounded-full bg-card object-cover ring-2 ring-navy-foreground/80", sizes[size], className)}
+      />
+    );
+  }
   return (
     <span
       className={cn(

@@ -1,10 +1,13 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock, MapPin } from "lucide-react";
-import { StatusBadge } from "@/components/site/GameCard";
+import { EmptyState, PublicQueryError } from "@/components/site/EmptyState";
+import { StatusBadge, teamOrUnknown } from "@/components/site/GameCard";
 import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
 import { TeamBadge } from "@/components/site/TeamBadge";
-import { formatLongDate, games, getTeam } from "@/lib/league-data";
+import { formatLongDate } from "@/lib/public-data";
+import { matchesQuery } from "@/lib/public-queries";
 
 export const Route = createFileRoute("/calendario")({
   head: () => ({
@@ -17,30 +20,38 @@ export const Route = createFileRoute("/calendario")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  loader: async ({ context: { queryClient } }) => {
+    await queryClient.ensureQueryData(matchesQuery);
+  },
+  errorComponent: ({ error }) => <PublicQueryError error={error} />,
+  notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
   component: CalendarPage,
 });
 
 function CalendarPage() {
-  const dates = [...new Set(games.map((g) => g.date))].sort();
+  const { data: matches } = useSuspenseQuery(matchesQuery);
+  const scheduled = matches.filter((g) => g.status === "programado");
+  const dates = [...new Set(scheduled.map((g) => g.date))].sort();
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Calendario" description="Fechas, horarios y sedes de cada jornada." />
+      <PageHero eyebrow="Temporada 2026" title="Calendario" description="Fechas, horarios y sedes de los próximos partidos." />
       <div className="mx-auto max-w-5xl space-y-10 px-4 py-10 md:px-6">
+        {dates.length === 0 && <EmptyState title="No hay partidos programados" />}
         {dates.map((date) => {
-          const day = games.filter((g) => g.date === date);
+          const day = scheduled.filter((g) => g.date === date);
+          const round = day.find((g) => g.round !== null)?.round;
           return (
             <section key={date} className="overflow-hidden rounded-xl border bg-card shadow-card">
               <header className="flex items-center justify-between bg-navy px-5 py-3 text-navy-foreground">
                 <h2 className="text-xl font-bold uppercase">{formatLongDate(date)}</h2>
-                <span className="font-display text-sm font-semibold uppercase tracking-wider text-orange">
-                  Jornada {day[0]?.round}
-                </span>
+                {round != null && (
+                  <span className="font-display text-sm font-semibold uppercase tracking-wider text-orange">Jornada {round}</span>
+                )}
               </header>
               <ul className="divide-y">
                 {day.map((g) => {
-                  const home = getTeam(g.homeId)!;
-                  const away = getTeam(g.awayId)!;
-                  const played = g.homeScore !== undefined;
+                  const home = teamOrUnknown(g.home);
+                  const away = teamOrUnknown(g.away);
                   return (
                     <li key={g.id} className="grid gap-3 px-5 py-4 md:grid-cols-[110px_1fr_auto] md:items-center">
                       <span className="flex items-center gap-2 font-display text-lg font-bold text-navy">
@@ -51,7 +62,7 @@ function CalendarPage() {
                           <span className="truncate">{home.name}</span> <TeamBadge team={home} size="sm" />
                         </span>
                         <span className="scoreboard w-20 text-center text-xl text-navy">
-                          {played ? `${g.homeScore}-${g.awayScore}` : <span className="text-sm text-muted-foreground">VS</span>}
+                          <span className="text-sm text-muted-foreground">VS</span>
                         </span>
                         <span className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-navy">
                           <TeamBadge team={away} size="sm" /> <span className="truncate">{away.name}</span>

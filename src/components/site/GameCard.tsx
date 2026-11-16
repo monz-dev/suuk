@@ -1,10 +1,10 @@
 import { Clock, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { formatDate, getTeam, type Game } from "@/lib/league-data";
+import { formatDate, type PublicMatch, type PublicTeam } from "@/lib/public-data";
 import { cn } from "@/lib/utils";
 import { TeamBadge } from "./TeamBadge";
 
-export function StatusBadge({ status }: { status: Game["status"] }) {
+export function StatusBadge({ status }: { status: "final" | "programado" | "en_vivo" }) {
   if (status === "en_vivo")
     return (
       <Badge variant="live" className="gap-1.5 uppercase">
@@ -15,14 +15,19 @@ export function StatusBadge({ status }: { status: Game["status"] }) {
   return <Badge variant="orange" className="uppercase">Programado</Badge>;
 }
 
-export function GameCard({ game, className }: { game: Game; className?: string }) {
-  const home = getTeam(game.homeId)!;
-  const away = getTeam(game.awayId)!;
-  const played = game.homeScore !== undefined && game.awayScore !== undefined;
-  const homeWins = played && game.homeScore! > game.awayScore!;
-  const awayWins = played && game.awayScore! > game.homeScore!;
+/** Equipo no visible para el público (por ejemplo, dado de baja). */
+const unknownTeam = { id: "", name: "Equipo no disponible", short: "?", hue: 250, logoUrl: null };
 
-  const row = (team: typeof home, score: number | undefined, winner: boolean) => (
+export const teamOrUnknown = (t: PublicTeam | null) => t ?? unknownTeam;
+
+export function GameCard({ game, className }: { game: PublicMatch; className?: string }) {
+  const home = teamOrUnknown(game.home);
+  const away = teamOrUnknown(game.away);
+  const played = game.status !== "programado";
+  const homeWins = game.status === "final" && game.homeScore > game.awayScore;
+  const awayWins = game.status === "final" && game.awayScore > game.homeScore;
+
+  const row = (team: typeof home, score: number, winner: boolean) => (
     <div className="flex items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
         <TeamBadge team={team} size="sm" />
@@ -44,7 +49,8 @@ export function GameCard({ game, className }: { game: Game; className?: string }
     <article className={cn("rounded-xl border bg-card p-4 shadow-card transition-transform hover:-translate-y-0.5", className)}>
       <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-display font-semibold uppercase tracking-wider">
-          Jornada {game.round} · {formatDate(game.date)}
+          {game.round !== null ? `Jornada ${game.round} · ` : ""}
+          {formatDate(game.date)}
         </span>
         <StatusBadge status={game.status} />
       </div>
