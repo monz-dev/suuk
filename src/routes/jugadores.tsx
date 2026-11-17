@@ -34,7 +34,9 @@ function PlayersPage() {
     a.name.localeCompare(b.name, "es"),
   );
   const [teamId, setTeamId] = useState<string | "all">("all");
-  const list = teamId === "all" ? players : players.filter((p) => p.team?.id === teamId);
+  const list = (teamId === "all" ? players : players.filter((p) => p.team?.id === teamId))
+    .slice()
+    .sort((a, b) => (a.team?.name ?? "").localeCompare(b.team?.name ?? "", "es") || a.number - b.number);
 
   return (
     <PublicShell>
