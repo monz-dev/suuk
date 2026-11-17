@@ -56,7 +56,10 @@ function TeamsPage() {
                 >
                   <div className="court-lines flex items-center justify-between bg-gradient-navy p-5">
                     <TeamBadge team={team} size="lg" />
-                    <span className="scoreboard text-5xl text-navy-foreground/20">{String(rosterSize).padStart(2, "0")}</span>
+                    <span className="text-right font-display text-xs font-semibold uppercase tracking-widest text-navy-foreground/60">
+                      <span className="scoreboard block text-4xl text-navy-foreground/80">{rosterSize}</span>
+                      Jugadores
+                    </span>
                   </div>
                   <div className="p-5">
                     <h2 className="text-2xl font-extrabold uppercase text-navy">{team.name}</h2>

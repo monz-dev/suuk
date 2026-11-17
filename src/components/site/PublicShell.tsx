@@ -12,6 +12,7 @@ const nav = [
   { to: "/calendario", label: "Calendario" },
   { to: "/estadisticas", label: "Estadísticas" },
   { to: "/equipos", label: "Equipos" },
+  { to: "/jugadores", label: "Jugadores" },
 ] as const;
 
 export function PublicShell({ children }: { children: ReactNode }) {

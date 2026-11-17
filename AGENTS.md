@@ -30,5 +30,5 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- League data is read only through `src/lib/league-data.ts`; swap its functions for real queries when the existing database is connected, so screens keep the same types.
+- Public pages read real Supabase data only via server functions in `src/lib/public-data.functions.ts` (publishable key, visitor RLS) through the query options in `src/lib/public-queries.ts`; `src/lib/league-data.ts` sample data remains only for `/admin` and `/arbitro` until those are connected, so never import it into public routes.
 - Referee area lives under `/arbitro` with its own layout (separate from `/admin` and the public shell) so it can later get its own access rules.
