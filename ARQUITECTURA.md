@@ -21,10 +21,10 @@ administración, captura de partidos para árbitros y sitio público de consulta
 | Componentes UI | **shadcn/ui** (Radix UI + CVA), iconos **lucide-react** |
 | Formularios | `react-hook-form` + `zod` |
 | Gráficas | `recharts` |
-| Build / dev | **Vite 8** + `@lovable.dev/vite-tanstack-config` (Nitro) |
+| Build / dev | **Vite 8** + **Nitro** (TanStack Start) |
 | Tests | **Vitest** + Testing Library (jsdom) |
 | Runtime / paquete | **Bun** (`bun.lock`, `bunfig.toml`) |
-| Hosting / editor | **Lovable** (sincroniza con Git) |
+| Hosting | Por definir (Cloudflare / Vercel / Netlify) |
 
 Alias de importación: `@/* -> ./src/*` (definido en `tsconfig.json` y `vite.config.ts`).
 
@@ -38,10 +38,6 @@ suuk/
 │   ├── .gitignore
 │   ├── skill-registry.md
 │   └── .skill-registry.cache.json
-├── .lovable/                     # Configuración y artefactos del editor Lovable
-│   ├── project.json
-│   ├── north-star/north-star.md
-│   └── reviews/security-corrections-*.md
 ├── public/                       # Archivos estáticos servidos tal cual
 │   ├── favicon.ico
 │   └── robots.txt
@@ -81,7 +77,7 @@ suuk/
 │   │       ├── client.ts         # Cliente de navegador (llave publicable)
 │   │       ├── client.server.ts  # Cliente admin server-side (service role, bypass RLS)
 │   │       ├── auth-middleware.ts# Middleware requireSupabaseAuth (valida Bearer JWT)
-│   │       ├── previewAuthStorage.ts # Storage de auth para preview de Lovable
+│   │       ├── previewAuthStorage.ts # Storage de auth para previews embebidos; usa localStorage fuera de dominios de preview
 │   │       └── types.ts          # Tipos generados del esquema Supabase
 │   ├── lib/                      # Lógica de dominio, datos y utilidades
 │   │   ├── public-data.ts        # Tipos + funciones puras de la sección pública
@@ -92,7 +88,6 @@ suuk/
 │   │   ├── pending.ts            # Notificaciones de acciones aún no conectadas (toast)
 │   │   ├── error-capture.ts      # Captura el error original fuera de banda (SSR)
 │   │   ├── error-page.ts         # Renderiza la página HTML de error
-│   │   ├── lovable-error-reporting.ts # Reporte de errores a Lovable
 │   │   └── utils.ts              # `cn()` (clsx + tailwind-merge)
 │   ├── routes/                   # Rutas file-based de TanStack Start
 │   │   ├── __root.tsx            # Shell raíz (providers, 404, error boundary)
@@ -123,13 +118,13 @@ suuk/
 │   └── styles.css                # Tailwind + variables de tema
 ├── supabase/
 │   ├── config.toml               # project_id del proyecto Supabase
-│   └── migrations/               # Migraciones SQL (gestionadas por Lovable)
+│   └── migrations/               # Migraciones SQL (gestionadas vía Supabase CLI o dashboard)
 │       ├── 20261118141342_*.sql  # Vistas de estadísticas y standings
 │       ├── 20261119194232_*.sql  # Correcciones de seguridad / RLS
 │       └── 20261119195119_*.sql  # Pruebas de seguridad (DO block)
 ├── .gitignore
 ├── .prettierignore · .prettierrc
-├── AGENTS.md                     # Reglas del proyecto y de Lovable
+├── AGENTS.md                     # Reglas del proyecto
 ├── README.md                     # Descripción y arranque
 ├── roadmap.md                    # Seguimiento de correcciones de seguridad
 ├── bun.lock · bunfig.toml
@@ -210,7 +205,7 @@ deterministas). **Solo se usa en `/admin` y `/arbitro`** mientras se conectan es
   (bypass RLS); sólo en handlers de servidor.
 - **`auth-middleware.ts`** — `requireSupabaseAuth`: valida `Authorization: Bearer`
   y adjunta `supabase`, `userId` y `claims` al contexto.
-- **`previewAuthStorage.ts`** — storage de auth para el preview de Lovable.
+- **`previewAuthStorage.ts`** — storage de auth para previews embebidos; usa `localStorage` fuera de dominios de preview.
 - **`types.ts`** — tipos generados del esquema (tablas, vistas, funciones).
 
 ### 3.5 Componentes de UI
@@ -226,7 +221,6 @@ deterministas). **Solo se usa en `/admin` y `/arbitro`** mientras se conectan es
 - `utils.ts` → `cn()` (clsx + tailwind-merge).
 - `pending.ts` → `notifyPending()`: toasts para acciones aún no conectadas a BD.
 - `error-capture.ts` / `error-page.ts` → manejo de errores SSR y página HTML.
-- `lovable-error-reporting.ts` → `reportLovableError()` desde error boundaries.
 - `hooks/use-mobile.tsx` → `useIsMobile()` con `matchMedia` (breakpoint 768px).
 
 ---
@@ -234,7 +228,7 @@ deterministas). **Solo se usa en `/admin` y `/arbitro`** mientras se conectan es
 ## 4. Backend / Supabase
 
 Proyecto: `twjiwoyqy...` (`supabase/config.toml`, `project_id = twjiwoyqtnxxoqyfehfm`).
-Migraciones en `supabase/migrations/` (gestionadas vía Lovable).
+Migraciones en `supabase/migrations/` (gestionadas vía Supabase CLI o dashboard).
 
 ### 4.1 Tablas (`public`)
 
@@ -326,5 +320,5 @@ Comandos: `bun test` (`vitest run`) y `bun test:watch`.
 - No editar archivos autogenerados: `src/routeTree.gen.ts`,
   `src/integrations/supabase/*` (client, types, auth-middleware,
   previewAuthStorage) y las migraciones de `supabase/`.
-- No modificar el esquema por mano: los cambios de BD se piden a Lovable.
-- Historial de Git publicado no se reescribe (sincroniza con Lovable).
+- El esquema se cambia solo por migraciones de Supabase (CLI o dashboard).
+- No reescribir historial de Git ya publicado.
