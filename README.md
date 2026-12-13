@@ -78,6 +78,22 @@ ajusta el `preset` en `vite.config.ts`.
 El despliegue se configura en el hosting elegido (Cloudflare, Vercel o Netlify) con auto-deploy en
 cada push a `main`. Las variables de entorno se cargan en el panel del host, nunca en el repo.
 
+## Índice en buscadores (pre-lanzamiento)
+
+Mientras el proyecto no esté finalizado, el sitio no debe indexarse. Quedó configurado así:
+
+- `public/robots.txt` bloquea a todos los bots (`Disallow: /`).
+- El `head` raíz (`src/routes/__root.tsx`) emite `robots: noindex, nofollow, noarchive` en todas
+  las páginas.
+
+**Al lanzar**, para permitir el indexado:
+
+1. En `public/robots.txt`, reemplazar `Disallow: /` por `Allow: /` (y agregar `Sitemap:` si aplica).
+2. En `src/routes/__root.tsx`, eliminar las entradas `robots` y `googlebot` del `head`.
+3. Volver a desplegar.
+
+`/admin` y `/arbitro` mantienen su propio `noindex` y no se indexan nunca.
+
 ## Estructura
 
 ```text

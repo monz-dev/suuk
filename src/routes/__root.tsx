@@ -83,6 +83,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
       },
+      // Pre-launch: keep the whole site out of search indexes until it is finished.
+      // At launch, remove these two entries from the root head.
+      { name: "robots", content: "noindex, nofollow, noarchive" },
+      { name: "googlebot", content: "noindex, nofollow" },
       { property: "og:title", content: "Liga Municipal de Básquetbol Camargo" },
       {
         property: "og:description",

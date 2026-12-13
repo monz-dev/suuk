@@ -340,6 +340,14 @@ El hosting (Cloudflare, Vercel o Netlify) compila y publica en cada push a `main
 así que el host debe ejecutar el handler de Nitro; la compresión se delega al edge (no comprimir en
 la app).
 
+### 8.3 Índice y lanzamiento
+
+Mientras el proyecto no esté finalizado, el sitio está bloqueado para buscadores:
+`public/robots.txt` usa `Disallow: /` y el `head` raíz (`src/routes/__root.tsx`) emite
+`robots: noindex, nofollow, noarchive`. Al lanzar: restaurar `Allow: /` en `robots.txt` y quitar
+las entradas `robots` y `googlebot` del `head` raíz. `/admin` y `/arbitro` mantienen su `noindex`
+permanente, independiente del lanzamiento.
+
 ---
 
 ## 9. Convenciones y reglas del proyecto

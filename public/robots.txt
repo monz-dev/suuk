@@ -1,14 +1,4 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# Pre-launch: keep the whole site out of search engines until it is finished.
+# At launch, restore crawling (e.g. "Allow: /") and add your Sitemap line.
 User-agent: *
-Allow: /
+Disallow: /
