@@ -1,28 +1,103 @@
-# Liga Camargo Básquetbol
+# Liga Municipal de Básquetbol Camargo
 
-Crear una aplicación web para administrar la Liga Municipal de Básquetbol Camargo. Quiero comenzar con la estructura visual de la aplicación, con diseño deportivo profesional, colores azul marino, naranja y blanco, adaptable a computadoras, celulares y tablets. La aplicación tendrá panel de administrador, captura de partidos para árbitros y una sección pública para consultar resultados, estadísticas, equipos y calendario. La base de datos ya existe en un proyecto de Supabase y la conectaré posteriormente. Por ahora no crees otra base de datos.
+Aplicación web para administrar la Liga Municipal de Básquetbol Camargo. Incluye un sitio
+público de consulta, un panel de administración y un área independiente para árbitros.
 
-## Development
+> Proyecto self-hosted. Ya no depende del editor ni de los paquetes de Lovable: se desarrolla en
+> local con Bun y se publica desde el repositorio de GitHub.
 
-Requires [Bun](https://bun.sh).
+## Módulos
+
+- **Sitio público** — inicio con partido en vivo y líderes, calendario, resultados,
+  estadísticas, jugadores y equipos. Lee datos reales de Supabase con RLS de visitante.
+- **Panel de administración** (`/admin`) — equipos, jugadores, árbitros, partidos y marcadores.
+- **Área de árbitros** (`/arbitro`) — partidos asignados y captura en vivo, con layout propio.
+
+Detalle de rutas, capas y modelo de datos en [`ARQUITECTURA.md`](./ARQUITECTURA.md).
+
+## Stack
+
+| Área | Tecnología |
+| --- | --- |
+| Framework | TanStack Start (SSR sobre React 19) |
+| Enrutado | TanStack Router (file-based) |
+| Datos | TanStack Query v5 + Supabase (Postgres + RLS + Auth) |
+| UI | Tailwind CSS 4 + shadcn/ui (Radix) |
+| Build | Vite 8 + Nitro |
+| Tests | Vitest + Testing Library |
+| Runtime | Bun |
+
+## Requisitos
+
+- [Bun](https://bun.sh) 1.3+
+
+## Arranque local
 
 ```sh
 bun install
 bun run dev
 ```
 
-Create a `.env.local` with your Supabase values if you need server-side data access.
+## Variables de entorno
 
-## Build
+Las server functions leen la configuración de Supabase desde `process.env`. En local, crea un
+`.env.local` (ignorado por git) con:
+
+```sh
+SUPABASE_URL=...
+SUPABASE_PUBLISHABLE_KEY=...
+```
+
+También se aceptan las variantes `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` y
+`SUPABASE_ANON_KEY`. El cliente de navegador (`src/integrations/supabase/client.ts`) usa una llave
+publicable embebida, pública por diseño. Nunca commitees la service role key ni otros secretos.
+
+## Scripts
+
+| Script | Acción |
+| --- | --- |
+| `bun run dev` | Servidor de desarrollo |
+| `bun run build` | Build de producción (Nitro) |
+| `bun run build:dev` | Build en modo desarrollo |
+| `bun run preview` | Preview del build |
+| `bun run lint` | ESLint |
+| `bun run format` | Prettier |
+| `bun run test` | Tests (Vitest) |
+| `bun run test:watch` | Tests en modo watch |
+
+## Build y despliegue
 
 ```sh
 bun run build
 ```
 
-Produces a Nitro server build (default target: Cloudflare). Set `NITRO_PRESET` or adjust the
-Nitro `preset` in `vite.config.ts` for a different host.
+Genera un build SSR de Nitro en `.output/` (carpeta ignorada por git). El preset por defecto es
+`cloudflare-module`; para otro host, define `NITRO_PRESET` (por ejemplo `vercel` o `netlify`) o
+ajusta el `preset` en `vite.config.ts`.
 
-## Deploy
+El despliegue se configura en el hosting elegido (Cloudflare, Vercel o Netlify) con auto-deploy en
+cada push a `main`. Las variables de entorno se cargan en el panel del host, nunca en el repo.
 
-Deployment runs on the chosen host (Cloudflare, Vercel, or Netlify) on every push to `main`.
-Environment variables live in the host dashboard, never in the repository.
+## Estructura
+
+```text
+src/
+├── routes/        Rutas file-based (público, /admin, /arbitro)
+├── components/    UI (site, admin y ui de shadcn)
+├── lib/           Datos públicos, server functions y utilidades
+├── integrations/  Cliente y tipos de Supabase
+├── hooks/         Hooks de UI
+└── test/          Setup y tests de enrutado
+supabase/          Configuración y migraciones SQL
+```
+
+Árbol completo, capas y modelo de datos en [`ARQUITECTURA.md`](./ARQUITECTURA.md).
+
+## Reglas del proyecto
+
+- Las páginas públicas leen datos reales solo vía `src/lib/public-data.functions.ts` y
+  `src/lib/public-queries.ts`.
+- `src/lib/league-data.ts` (datos de muestra) se reserva a `/admin` y `/arbitro`.
+- No editar archivos autogenerados (`src/routeTree.gen.ts`, `src/integrations/supabase/*`).
+- El esquema se cambia solo con migraciones de Supabase (CLI o dashboard).
+- No reescribir historial de Git ya publicado.

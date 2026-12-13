@@ -6,6 +6,7 @@ administración, captura de partidos para árbitros y sitio público de consulta
 
 > Este documento describe el árbol de directorios, los módulos/servicios internos,
 > la capa de datos (Supabase) y las convenciones del proyecto.
+> Proyecto self-hosted: build estándar con Vite + Nitro, sin dependencia de Lovable.
 
 ---
 
@@ -310,7 +311,38 @@ Comandos: `bun test` (`vitest run`) y `bun test:watch`.
 
 ---
 
-## 8. Convenciones y reglas del proyecto
+## 8. Build, entorno y despliegue
+
+El build es un setup estándar de TanStack Start sobre Vite y Nitro, sin dependencias del editor
+Lovable (ver `vite.config.ts`).
+
+- **`vite.config.ts`** — plugins `tailwindcss`, `vite-tsconfig-paths`, `tanstackStart` (con
+  `importProtection` y `server.entry = "server"`), `viteReact` y, solo en `build`, `nitro` con
+  `defaultPreset: "cloudflare-module"`.
+- **Salida** — `bun run build` produce un build SSR en `.output/` (`server/`, `public/`,
+  `nitro.json`, `wrangler.json`). `.output/`, `.nitro/` y `.wrangler/` están ignorados por git.
+- **Cambiar de host** — define `NITRO_PRESET` (`vercel`, `netlify`, `cloudflare-module`, …) o
+  ajusta el `preset` de Nitro en `vite.config.ts`. El código de la app es agnóstico al host.
+
+### 8.1 Variables de entorno
+
+- Las server functions (`src/lib/public-data.functions.ts`) leen `process.env`:
+  `SUPABASE_URL` (o `VITE_SUPABASE_URL`) y `SUPABASE_PUBLISHABLE_KEY` (o
+  `VITE_SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_ANON_KEY`).
+- El cliente de navegador (`src/integrations/supabase/client.ts`) usa la llave publicable
+  embebida (pública por diseño).
+- En local: `.env.local` (ignorado por git). En el hosting: variables del panel del host. Nunca
+  versionar secretos ni la service role key.
+
+### 8.2 Despliegue
+
+El hosting (Cloudflare, Vercel o Netlify) compila y publica en cada push a `main`. La app es SSR,
+así que el host debe ejecutar el handler de Nitro; la compresión se delega al edge (no comprimir en
+la app).
+
+---
+
+## 9. Convenciones y reglas del proyecto
 
 - **Rutas públicas** leen datos reales solo vía `src/lib/public-data.functions.ts`
   (llave publicable + RLS de visitante) y `src/lib/public-queries.ts`.
