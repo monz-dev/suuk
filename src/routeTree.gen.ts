@@ -15,6 +15,7 @@ import { Route as ArbitroRouteImport } from './routes/arbitro'
 import { Route as CalendarioRouteImport } from './routes/calendario'
 import { Route as EstadisticasRouteImport } from './routes/estadisticas'
 import { Route as JugadoresRouteImport } from './routes/jugadores'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as ResultadosRouteImport } from './routes/resultados'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminArbitrosRouteImport } from './routes/admin.arbitros'
@@ -54,6 +55,11 @@ const EstadisticasRoute = EstadisticasRouteImport.update({
 const JugadoresRoute = JugadoresRouteImport.update({
   id: '/jugadores',
   path: '/jugadores',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResultadosRoute = ResultadosRouteImport.update({
@@ -114,6 +120,7 @@ export interface FileRoutesByFullPath {
   '/calendario': typeof CalendarioRoute
   '/estadisticas': typeof EstadisticasRoute
   '/jugadores': typeof JugadoresRoute
+  '/login': typeof LoginRoute
   '/resultados': typeof ResultadosRoute
   '/admin/arbitros': typeof AdminArbitrosRoute
   '/admin/equipos': typeof AdminEquiposRoute
@@ -130,6 +137,7 @@ export interface FileRoutesByTo {
   '/calendario': typeof CalendarioRoute
   '/estadisticas': typeof EstadisticasRoute
   '/jugadores': typeof JugadoresRoute
+  '/login': typeof LoginRoute
   '/resultados': typeof ResultadosRoute
   '/admin/arbitros': typeof AdminArbitrosRoute
   '/admin/equipos': typeof AdminEquiposRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/calendario': typeof CalendarioRoute
   '/estadisticas': typeof EstadisticasRoute
   '/jugadores': typeof JugadoresRoute
+  '/login': typeof LoginRoute
   '/resultados': typeof ResultadosRoute
   '/admin/arbitros': typeof AdminArbitrosRoute
   '/admin/equipos': typeof AdminEquiposRoute
@@ -169,6 +178,7 @@ export interface FileRouteTypes {
     | '/calendario'
     | '/estadisticas'
     | '/jugadores'
+    | '/login'
     | '/resultados'
     | '/admin/arbitros'
     | '/admin/equipos'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/calendario'
     | '/estadisticas'
     | '/jugadores'
+    | '/login'
     | '/resultados'
     | '/admin/arbitros'
     | '/admin/equipos'
@@ -203,6 +214,7 @@ export interface FileRouteTypes {
     | '/calendario'
     | '/estadisticas'
     | '/jugadores'
+    | '/login'
     | '/resultados'
     | '/admin/arbitros'
     | '/admin/equipos'
@@ -222,6 +234,7 @@ export interface RootRouteChildren {
   CalendarioRoute: typeof CalendarioRoute
   EstadisticasRoute: typeof EstadisticasRoute
   JugadoresRoute: typeof JugadoresRoute
+  LoginRoute: typeof LoginRoute
   ResultadosRoute: typeof ResultadosRoute
   EquiposTeamIdRoute: typeof EquiposTeamIdRoute
   EquiposIndexRoute: typeof EquiposIndexRoute
@@ -269,6 +282,13 @@ declare module '@tanstack/react-router' {
       path: '/jugadores'
       fullPath: '/jugadores'
       preLoaderRoute: typeof JugadoresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/resultados': {
@@ -382,6 +402,7 @@ const rootRouteChildren: RootRouteChildren = {
   CalendarioRoute: CalendarioRoute,
   EstadisticasRoute: EstadisticasRoute,
   JugadoresRoute: JugadoresRoute,
+  LoginRoute: LoginRoute,
   ResultadosRoute: ResultadosRoute,
   EquiposTeamIdRoute: EquiposTeamIdRoute,
   EquiposIndexRoute: EquiposIndexRoute,

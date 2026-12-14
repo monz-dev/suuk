@@ -11,6 +11,7 @@ import {
 import { type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
+import { AuthProvider } from "@/lib/auth-context";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -81,7 +82,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Liga Municipal de Básquetbol Camargo" },
       {
         name: "description",
-        content: "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
+        content:
+          "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
       },
       // Pre-launch: keep the whole site out of search indexes until it is finished.
       // At launch, remove these two entries from the root head.
@@ -90,7 +92,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "Liga Municipal de Básquetbol Camargo" },
       {
         property: "og:description",
-        content: "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
+        content:
+          "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -134,9 +137,11 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
-      <Toaster richColors position="top-center" />
+      <AuthProvider>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+        <Toaster richColors position="top-center" />
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

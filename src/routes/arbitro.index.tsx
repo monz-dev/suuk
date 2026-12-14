@@ -1,18 +1,24 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ClipboardList, Clock, MapPin } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ClipboardList, Clock, Loader2, MapPin } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
-import { FilterChip } from "@/components/site/FilterChip";
-import { StatusBadge } from "@/components/site/GameCard";
+import { MatchStatusBadge } from "@/components/admin/MatchStatusBadge";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Button } from "@/components/ui/button";
-import { formatDate, games, getTeam, referees } from "@/lib/league-data";
+import { getMyAssignedMatches } from "@/lib/auth.functions";
+import { useAuth } from "@/lib/auth-context";
+import { toBadgeTeam } from "@/lib/admin-view";
+import { formatDate } from "@/lib/public-data";
 
 export const Route = createFileRoute("/arbitro/")({
   head: () => ({
     meta: [
       { title: "Partidos asignados · Árbitros Liga Camargo" },
-      { name: "description", content: "Lista de partidos asignados a cada árbitro de la Liga Municipal de Básquetbol Camargo." },
+      {
+        name: "description",
+        content:
+          "Lista de partidos asignados a cada árbitro de la Liga Municipal de Básquetbol Camargo.",
+      },
       { property: "og:title", content: "Partidos asignados · Árbitros Liga Camargo" },
       { property: "og:description", content: "Elige un partido para iniciar la captura." },
       { property: "og:type", content: "website" },
@@ -23,70 +29,91 @@ export const Route = createFileRoute("/arbitro/")({
 });
 
 function RefereeGames() {
-  const [referee, setReferee] = useState<string>("all");
-  const pending = games
-    .filter((g) => g.status !== "final")
-    .filter((g) => referee === "all" || g.referee === referee)
-    .sort((a, b) => (a.status === "en_vivo" ? -1 : b.status === "en_vivo" ? 1 : a.date.localeCompare(b.date)));
+  const { accessToken } = useAuth();
+
+  const matches = useQuery({
+    queryKey: ["referee", "matches"],
+    queryFn: () => getMyAssignedMatches({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const list = matches.data ?? [];
 
   return (
     <>
-      <AdminPageHeader title="Partidos asignados" description="Selecciona un partido para capturar marcador, puntos y faltas." />
-      <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-        <FilterChip active={referee === "all"} onClick={() => setReferee("all")}>
-          Todos
-        </FilterChip>
-        {referees.map((r) => (
-          <FilterChip key={r.id} active={referee === r.name} onClick={() => setReferee(r.name)}>
-            {r.name}
-          </FilterChip>
-        ))}
-      </div>
-      {pending.length === 0 ? (
-        <p className="rounded-xl border bg-card p-8 text-center text-muted-foreground">No hay partidos pendientes para este árbitro.</p>
-      ) : (
+      <AdminPageHeader
+        title="Partidos asignados"
+        description="Selecciona un partido para capturar marcador, puntos y faltas."
+      />
+
+      {matches.isLoading && (
+        <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Cargando tus partidos...
+        </div>
+      )}
+
+      {matches.isError && (
+        <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+          {matches.error instanceof Error
+            ? matches.error.message
+            : "No se pudieron cargar tus partidos."}
+        </p>
+      )}
+
+      {!matches.isLoading && !matches.isError && list.length === 0 && (
+        <p className="rounded-xl border bg-card p-8 text-center text-muted-foreground">
+          No tienes partidos pendientes asignados. El administrador te avisará cuando te toque
+          dirigir.
+        </p>
+      )}
+
+      {list.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
-          {pending.map((g) => {
-            const home = getTeam(g.homeId)!;
-            const away = getTeam(g.awayId)!;
-            return (
-              <article key={g.id} className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span className="font-display font-semibold uppercase tracking-wider">
-                    Jornada {g.round} · {formatDate(g.date)}
+          {list.map((match) => (
+            <article
+              key={match.id}
+              className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-card"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span className="font-display font-semibold uppercase tracking-wider">
+                  {match.round ? `Jornada ${match.round} · ` : ""}
+                  {formatDate(match.date)}
+                </span>
+                <MatchStatusBadge status={match.status} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+                  <TeamBadge team={toBadgeTeam(match.home)} size="lg" />
+                  <span className="truncate font-semibold text-navy">
+                    {match.home?.name ?? "Local"}
                   </span>
-                  <StatusBadge status={g.status} />
                 </div>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-                    <TeamBadge team={home} size="lg" />
-                    <span className="truncate font-semibold text-navy">{home.name}</span>
-                  </div>
-                  <span className="scoreboard text-3xl text-navy">
-                    {g.homeScore !== undefined ? `${g.homeScore}-${g.awayScore}` : "vs"}
+                <span className="scoreboard text-3xl text-navy">
+                  {match.status === "finished" ? `${match.homeScore}-${match.awayScore}` : "vs"}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+                  <TeamBadge team={toBadgeTeam(match.away)} size="lg" />
+                  <span className="truncate font-semibold text-navy">
+                    {match.away?.name ?? "Visitante"}
                   </span>
-                  <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
-                    <TeamBadge team={away} size="lg" />
-                    <span className="truncate font-semibold text-navy">{away.name}</span>
-                  </div>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="size-3.5 text-orange" /> {g.time} h
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <MapPin className="size-3.5 text-orange" /> {g.venue}
-                  </span>
-                  <span>Árbitro: {g.referee}</span>
-                </div>
-                <Button variant="orange" size="lg" asChild>
-                  <Link to="/arbitro/partido/$gameId" params={{ gameId: g.id }}>
-                    <ClipboardList /> {g.status === "en_vivo" ? "Continuar captura" : "Iniciar captura"}
-                  </Link>
-                </Button>
-              </article>
-            );
-          })}
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <Clock className="size-3.5 text-orange" /> {match.time} h
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <MapPin className="size-3.5 text-orange" /> {match.court}
+                </span>
+              </div>
+              <Button variant="orange" size="lg" asChild>
+                <Link to="/arbitro/partido/$gameId" params={{ gameId: match.id }}>
+                  <ClipboardList />{" "}
+                  {match.status === "live" ? "Continuar captura" : "Iniciar captura"}
+                </Link>
+              </Button>
+            </article>
+          ))}
         </div>
       )}
     </>

@@ -46,11 +46,31 @@ Las server functions leen la configuración de Supabase desde `process.env`. En 
 ```sh
 SUPABASE_URL=...
 SUPABASE_PUBLISHABLE_KEY=...
+SUPABASE_SERVICE_ROLE_KEY=...
 ```
 
 También se aceptan las variantes `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` y
-`SUPABASE_ANON_KEY`. El cliente de navegador (`src/integrations/supabase/client.ts`) usa una llave
-publicable embebida, pública por diseño. Nunca commitees la service role key ni otros secretos.
+`SUPABASE_ANON_KEY`. `SUPABASE_SERVICE_ROLE_KEY` solo se usa en el servidor para crear cuentas de
+árbitro y ejecutar las operaciones del panel admin; agrégala también en las variables del hosting.
+El cliente de navegador (`src/integrations/supabase/client.ts`) usa una llave publicable embebida,
+pública por diseño. Nunca commitees la service role key ni otros secretos.
+
+## Acceso y roles
+
+- **Visitante**: navega el sitio público sin iniciar sesión.
+- **Árbitro**: el administrador crea su cuenta en `/admin/arbitros`; solo ve y captura sus partidos asignados.
+- **Administrador**: gestiona árbitros, equipos, jugadores y partidos desde `/admin`.
+
+Antes de usar el panel por primera vez:
+
+1. Aplica `supabase/migrations/20261214120000_auth_roles.sql` en el SQL Editor de Supabase.
+2. Promueve tu cuenta a administrador (ajusta el correo):
+
+```sql
+UPDATE public.profiles
+SET role = 'admin', active = true
+WHERE id = (SELECT id FROM auth.users WHERE email = 'tu-correo@ejemplo.com');
+```
 
 ## Scripts
 

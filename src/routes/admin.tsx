@@ -1,16 +1,32 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { CalendarDays, ClipboardList, ExternalLink, LayoutDashboard, Menu, Shield, Users, UserRound } from "lucide-react";
+import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
+import {
+  CalendarDays,
+  ClipboardList,
+  ExternalLink,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Shield,
+  Users,
+  UserRound,
+} from "lucide-react";
 import { useState } from "react";
+import { RequireRole } from "@/components/auth/RequireRole";
 import { LeagueLogo } from "@/components/site/LeagueLogo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useAuth } from "@/lib/auth-context";
 import { LEAGUE } from "@/lib/league-data";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Panel de administración · Liga Camargo" },
-      { name: "description", content: "Administra equipos, jugadores, partidos y árbitros de la Liga Municipal de Básquetbol Camargo." },
+      {
+        name: "description",
+        content:
+          "Administra equipos, jugadores, partidos y árbitros de la Liga Municipal de Básquetbol Camargo.",
+      },
       { property: "og:title", content: "Panel de administración · Liga Camargo" },
       { property: "og:description", content: "Gestión interna de la liga." },
       { property: "og:type", content: "website" },
@@ -53,13 +69,6 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="mt-auto space-y-1 border-t border-sidebar-border p-3">
         <Link
-          to="/arbitro"
-          onClick={onNavigate}
-          className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm text-sidebar-foreground hover:bg-sidebar-accent"
-        >
-          <ClipboardList className="size-4" /> Captura de árbitros
-        </Link>
-        <Link
           to="/"
           onClick={onNavigate}
           className="flex items-center gap-3 rounded-md px-3 py-2.5 text-sm text-sidebar-foreground hover:bg-sidebar-accent"
@@ -72,7 +81,23 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function AdminLayout() {
+  return (
+    <RequireRole role="admin">
+      <AdminShell />
+    </RequireRole>
+  );
+}
+
+function AdminShell() {
   const [open, setOpen] = useState(false);
+  const { profile, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const logout = async () => {
+    await signOut();
+    await navigate({ to: "/" });
+  };
+
   return (
     <div className="flex min-h-screen bg-muted/50">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 bg-sidebar lg:block">
@@ -87,7 +112,10 @@ function AdminLayout() {
                   <Menu />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-64 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground">
+              <SheetContent
+                side="left"
+                className="w-64 border-sidebar-border bg-sidebar p-0 text-sidebar-foreground"
+              >
                 <SheetHeader className="sr-only">
                   <SheetTitle>Menú de administración</SheetTitle>
                 </SheetHeader>
@@ -95,18 +123,27 @@ function AdminLayout() {
               </SheetContent>
             </Sheet>
             <div>
-              <p className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange">{LEAGUE.season}</p>
-              <p className="hidden font-display text-lg font-bold uppercase leading-none text-navy sm:block">{LEAGUE.name}</p>
+              <p className="font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange">
+                {LEAGUE.season}
+              </p>
+              <p className="hidden font-display text-lg font-bold uppercase leading-none text-navy sm:block">
+                {LEAGUE.name}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden text-right sm:block">
-              <p className="text-sm font-semibold text-navy">Administrador</p>
+              <p className="text-sm font-semibold text-navy">
+                {profile?.full_name ?? "Administrador"}
+              </p>
               <p className="text-xs text-muted-foreground">Comité de la liga</p>
             </div>
             <span className="flex size-9 items-center justify-center rounded-full bg-navy text-navy-foreground">
               <UserRound className="size-4" />
             </span>
+            <Button variant="ghost" size="icon" aria-label="Cerrar sesión" onClick={logout}>
+              <LogOut />
+            </Button>
           </div>
         </header>
         <main className="flex-1 p-4 md:p-8">
