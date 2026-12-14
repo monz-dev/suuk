@@ -1,15 +1,46 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ClipboardList, Pencil } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, Pencil, UserCheck, XCircle } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
+import { AdminFormDialog } from "@/components/admin/AdminFormDialog";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
-import { FormDialog } from "@/components/admin/FormDialog";
+import { MatchStatusBadge } from "@/components/admin/MatchStatusBadge";
 import { FilterChip } from "@/components/site/FilterChip";
-import { StatusBadge } from "@/components/site/GameCard";
 import { TeamBadge } from "@/components/site/TeamBadge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate, games, getTeam, referees, teams, type GameStatus } from "@/lib/league-data";
-import { notifyPending } from "@/lib/pending";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  adminAssignReferee,
+  adminCancelMatch,
+  adminCreateMatch,
+  adminListMatches,
+  adminListReferees,
+  adminListTeams,
+  adminUpdateMatchSchedule,
+} from "@/lib/admin.functions";
+import type { AdminMatch } from "@/lib/admin-types";
+import { toBadgeTeam } from "@/lib/admin-view";
+import { useAuth } from "@/lib/auth-context";
+import { formatDate } from "@/lib/public-data";
 
 export const Route = createFileRoute("/admin/partidos")({
   head: () => ({
@@ -23,17 +54,61 @@ export const Route = createFileRoute("/admin/partidos")({
   component: AdminGames,
 });
 
-const filters: { value: GameStatus | "all"; label: string }[] = [
+const filters = [
   { value: "all", label: "Todos" },
-  { value: "programado", label: "Programados" },
-  { value: "en_vivo", label: "En vivo" },
-  { value: "final", label: "Finalizados" },
-];
+  { value: "scheduled", label: "Programados" },
+  { value: "live", label: "En vivo" },
+  { value: "finished", label: "Finalizados" },
+  { value: "cancelled", label: "Cancelados" },
+] as const;
+
+const NO_REFEREE = "__none__";
 
 function AdminGames() {
-  const [filter, setFilter] = useState<GameStatus | "all">("all");
-  const list = filter === "all" ? games : games.filter((g) => g.status === filter);
-  const teamOptions = teams.map((t) => ({ value: t.id, label: t.name }));
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
+  const [filter, setFilter] = useState<string>("all");
+
+  const matches = useQuery({
+    queryKey: ["admin", "matches"],
+    queryFn: () => adminListMatches({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const teams = useQuery({
+    queryKey: ["admin", "teams"],
+    queryFn: () => adminListTeams({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const referees = useQuery({
+    queryKey: ["admin", "referees"],
+    queryFn: () => adminListReferees({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const teamRows = (teams.data ?? []).filter((team) => team.active);
+  const refereeRows = (referees.data ?? []).filter((referee) => referee.active);
+  const all = matches.data ?? [];
+  const list = filter === "all" ? all : all.filter((match) => match.status === filter);
+
+  const teamOptions = teamRows.map((team) => ({ value: team.id, label: team.name }));
+  const refereeOptions = [
+    { value: NO_REFEREE, label: "Sin árbitro" },
+    ...refereeRows.map((referee) => ({ value: referee.id, label: referee.fullName })),
+  ];
+
+  const refreshMatches = () => queryClient.invalidateQueries({ queryKey: ["admin", "matches"] });
+
+  const cancel = async (match: AdminMatch) => {
+    try {
+      await adminCancelMatch({ data: { accessToken: accessToken!, matchId: match.id } });
+      await refreshMatches();
+      toast.success("Partido cancelado");
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "No se pudo cancelar el partido.");
+    }
+  };
 
   return (
     <>
@@ -41,86 +116,239 @@ function AdminGames() {
         title="Partidos"
         description="Calendario, sedes, árbitros y marcadores."
         actions={
-          <FormDialog
+          <AdminFormDialog
             triggerLabel="Nuevo partido"
             title="Programar partido"
             description="Define equipos, fecha, horario y árbitro."
+            submitLabel="Programar"
             fields={[
-              { name: "home", label: "Equipo local", type: "select", options: teamOptions, half: true },
-              { name: "away", label: "Equipo visitante", type: "select", options: teamOptions, half: true },
-              { name: "date", label: "Fecha", type: "date", half: true },
-              { name: "time", label: "Hora", type: "time", half: true },
-              { name: "venue", label: "Sede", type: "text", placeholder: "Gimnasio Municipal Camargo" },
-              { name: "referee", label: "Árbitro", type: "select", options: referees.map((r) => ({ value: r.id, label: r.name })) },
+              {
+                name: "homeTeamId",
+                label: "Equipo local",
+                type: "select",
+                options: teamOptions,
+                half: true,
+                required: true,
+              },
+              {
+                name: "awayTeamId",
+                label: "Equipo visitante",
+                type: "select",
+                options: teamOptions,
+                half: true,
+                required: true,
+              },
+              { name: "date", label: "Fecha", type: "date", half: true, required: true },
+              { name: "time", label: "Hora", type: "time", half: true, required: true },
+              {
+                name: "court",
+                label: "Sede",
+                type: "text",
+                placeholder: "Gimnasio Municipal Camargo",
+                required: true,
+              },
+              { name: "round", label: "Jornada", type: "number", placeholder: "1", half: true },
+              {
+                name: "refereeId",
+                label: "Árbitro",
+                type: "select",
+                options: refereeOptions,
+                half: true,
+              },
             ]}
+            onSubmit={async (values) => {
+              const round = values.round ? Number(values.round) : null;
+              await adminCreateMatch({
+                data: {
+                  accessToken: accessToken!,
+                  homeTeamId: values.homeTeamId,
+                  awayTeamId: values.awayTeamId,
+                  date: values.date,
+                  time: values.time,
+                  court: values.court,
+                  round,
+                  refereeId:
+                    values.refereeId && values.refereeId !== NO_REFEREE ? values.refereeId : null,
+                },
+              });
+              await refreshMatches();
+              toast.success("Partido programado");
+            }}
           />
         }
       />
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
-        {filters.map((f) => (
-          <FilterChip key={f.value} active={filter === f.value} onClick={() => setFilter(f.value)}>
-            {f.label}
+        {filters.map((item) => (
+          <FilterChip
+            key={item.value}
+            active={filter === item.value}
+            onClick={() => setFilter(item.value)}
+          >
+            {item.label}
           </FilterChip>
         ))}
       </div>
       <Panel>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Jornada</TableHead>
-              <TableHead>Partido</TableHead>
-              <TableHead className="hidden md:table-cell">Fecha</TableHead>
-              <TableHead className="hidden lg:table-cell">Sede</TableHead>
-              <TableHead className="hidden lg:table-cell">Árbitro</TableHead>
-              <TableHead className="text-center">Marcador</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((g) => {
-              const home = getTeam(g.homeId)!;
-              const away = getTeam(g.awayId)!;
-              return (
-                <TableRow key={g.id}>
-                  <TableCell className="scoreboard text-lg text-navy">J{g.round}</TableCell>
+        {matches.isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" /> Cargando partidos...
+          </div>
+        ) : matches.isError ? (
+          <p className="p-6 text-sm text-destructive">
+            {matches.error instanceof Error
+              ? matches.error.message
+              : "No se pudieron cargar los partidos."}
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Jornada</TableHead>
+                <TableHead>Partido</TableHead>
+                <TableHead className="hidden md:table-cell">Fecha</TableHead>
+                <TableHead className="hidden lg:table-cell">Sede</TableHead>
+                <TableHead className="hidden lg:table-cell">Árbitro</TableHead>
+                <TableHead className="text-center">Marcador</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((match) => (
+                <TableRow key={match.id}>
+                  <TableCell className="scoreboard text-lg text-navy">
+                    {match.round ? `J${match.round}` : "—"}
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2 font-semibold text-navy">
-                      <TeamBadge team={home} size="sm" />
-                      <span className="hidden sm:inline">{home.short}</span>
+                      <TeamBadge team={toBadgeTeam(match.home)} size="sm" />
+                      <span className="hidden sm:inline">{match.home?.name ?? "Local"}</span>
                       <span className="text-muted-foreground">vs</span>
-                      <span className="hidden sm:inline">{away.short}</span>
-                      <TeamBadge team={away} size="sm" />
+                      <span className="hidden sm:inline">{match.away?.name ?? "Visitante"}</span>
+                      <TeamBadge team={toBadgeTeam(match.away)} size="sm" />
                     </div>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">
-                    {formatDate(g.date)} · {g.time}
+                    {formatDate(match.date)} · {match.time}
                   </TableCell>
-                  <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">{g.venue}</TableCell>
-                  <TableCell className="hidden text-sm lg:table-cell">{g.referee}</TableCell>
+                  <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
+                    {match.court}
+                  </TableCell>
+                  <TableCell className="hidden text-sm lg:table-cell">
+                    {match.refereeName ?? "Sin asignar"}
+                  </TableCell>
                   <TableCell className="scoreboard text-center text-lg text-navy">
-                    {g.homeScore !== undefined ? `${g.homeScore}-${g.awayScore}` : "–"}
+                    {match.status === "finished" ? `${match.homeScore}-${match.awayScore}` : "–"}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={g.status} />
+                    <MatchStatusBadge status={match.status} />
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => notifyPending("Editar partido")}>
-                        <Pencil />
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label="Capturar" asChild>
-                        <Link to="/arbitro/partido/$gameId" params={{ gameId: g.id }}>
-                          <ClipboardList />
-                        </Link>
-                      </Button>
+                      <AdminFormDialog
+                        triggerLabel="Reprogramar"
+                        title="Reprogramar partido"
+                        submitLabel="Guardar cambios"
+                        trigger={
+                          <Button variant="ghost" size="icon" aria-label="Reprogramar partido">
+                            <Pencil />
+                          </Button>
+                        }
+                        initial={{ date: match.date, time: match.time, court: match.court }}
+                        fields={[
+                          {
+                            name: "date",
+                            label: "Fecha",
+                            type: "date",
+                            half: true,
+                            required: true,
+                          },
+                          { name: "time", label: "Hora", type: "time", half: true, required: true },
+                          { name: "court", label: "Sede", type: "text", required: true },
+                        ]}
+                        onSubmit={async (values) => {
+                          await adminUpdateMatchSchedule({
+                            data: {
+                              accessToken: accessToken!,
+                              matchId: match.id,
+                              date: values.date,
+                              time: values.time,
+                              court: values.court,
+                            },
+                          });
+                          await refreshMatches();
+                          toast.success("Partido reprogramado");
+                        }}
+                      />
+                      <AdminFormDialog
+                        triggerLabel="Asignar árbitro"
+                        title="Asignar árbitro"
+                        submitLabel="Guardar asignación"
+                        trigger={
+                          <Button variant="ghost" size="icon" aria-label="Asignar árbitro">
+                            <UserCheck />
+                          </Button>
+                        }
+                        initial={{ refereeId: match.refereeId ?? NO_REFEREE }}
+                        fields={[
+                          {
+                            name: "refereeId",
+                            label: "Árbitro",
+                            type: "select",
+                            options: refereeOptions,
+                            required: true,
+                          },
+                        ]}
+                        onSubmit={async (values) => {
+                          await adminAssignReferee({
+                            data: {
+                              accessToken: accessToken!,
+                              matchId: match.id,
+                              refereeId: values.refereeId === NO_REFEREE ? null : values.refereeId,
+                            },
+                          });
+                          await refreshMatches();
+                          toast.success("Asignación actualizada");
+                        }}
+                      />
+                      {match.status !== "cancelled" && match.status !== "finished" && (
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button variant="ghost" size="icon" aria-label="Cancelar partido">
+                              <XCircle className="text-destructive" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>¿Cancelar este partido?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                El partido quedará marcado como cancelado y dejará de aparecer como
+                                pendiente para los árbitros.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Volver</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => cancel(match)}>
+                                Cancelar partido
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+              ))}
+              {list.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                    No hay partidos con este filtro.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        )}
       </Panel>
     </>
   );

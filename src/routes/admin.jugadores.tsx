@@ -1,21 +1,40 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Search, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2, Power, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { AdminFormDialog } from "@/components/admin/AdminFormDialog";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
-import { FormDialog } from "@/components/admin/FormDialog";
 import { FilterChip } from "@/components/site/FilterChip";
-import { TeamBadge } from "@/components/site/TeamBadge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getTeam, players, teams } from "@/lib/league-data";
-import { notifyPending } from "@/lib/pending";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  adminCreatePlayer,
+  adminListPlayers,
+  adminListTeams,
+  adminSetPlayerActive,
+} from "@/lib/admin.functions";
+import type { AdminPlayer } from "@/lib/admin-types";
+import { useAuth } from "@/lib/auth-context";
+import { teamShort } from "@/lib/public-data";
 
 export const Route = createFileRoute("/admin/jugadores")({
   head: () => ({
     meta: [
       { title: "Jugadores · Administración Liga Camargo" },
-      { name: "description", content: "Registro de jugadores por equipo con sus estadísticas de temporada." },
+      {
+        name: "description",
+        content: "Registro de jugadores por equipo con sus estadísticas de temporada.",
+      },
       { property: "og:title", content: "Jugadores · Administración Liga Camargo" },
       { property: "og:description", content: "Gestión de jugadores inscritos." },
     ],
@@ -23,98 +42,185 @@ export const Route = createFileRoute("/admin/jugadores")({
   component: AdminPlayers,
 });
 
-const positionOptions = ["Base", "Escolta", "Alero", "Ala-pívot", "Pívot"].map((p) => ({ value: p, label: p }));
-
 function AdminPlayers() {
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
   const [teamId, setTeamId] = useState("all");
   const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const list = players.filter((p) => (teamId === "all" || p.teamId === teamId) && (!q || p.name.toLowerCase().includes(q)));
+
+  const players = useQuery({
+    queryKey: ["admin", "players"],
+    queryFn: () => adminListPlayers({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const teams = useQuery({
+    queryKey: ["admin", "teams"],
+    queryFn: () => adminListTeams({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const teamRows = teams.data ?? [];
+  const rows = players.data ?? [];
+
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter(
+      (player) =>
+        (teamId === "all" || player.teamId === teamId) &&
+        (!q || player.fullName.toLowerCase().includes(q)),
+    );
+  }, [rows, teamId, query]);
+
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "players"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "teams"] }),
+    ]);
+
+  const toggle = async (player: AdminPlayer) => {
+    try {
+      await adminSetPlayerActive({
+        data: { accessToken: accessToken!, playerId: player.id, active: !player.active },
+      });
+      await refresh();
+      toast.success(player.active ? "Jugador dado de baja" : "Jugador reactivado");
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "No se pudo actualizar el jugador.");
+    }
+  };
+
+  const teamOptions = teamRows
+    .filter((team) => team.active)
+    .map((team) => ({ value: team.id, label: team.name }));
 
   return (
     <>
       <AdminPageHeader
         title="Jugadores"
-        description={`${players.length} jugadores registrados en ${teams.length} equipos.`}
+        description={`${rows.length} jugadores registrados en ${teamRows.length} equipos.`}
         actions={
-          <FormDialog
+          <AdminFormDialog
             triggerLabel="Nuevo jugador"
             title="Registrar jugador"
+            description="El jugador quedará disponible para la plantilla de su equipo."
             fields={[
-              { name: "name", label: "Nombre completo", type: "text" },
-              { name: "team", label: "Equipo", type: "select", options: teams.map((t) => ({ value: t.id, label: t.name })) },
-              { name: "number", label: "Número", type: "number", placeholder: "23", half: true },
-              { name: "position", label: "Posición", type: "select", options: positionOptions, half: true },
+              { name: "fullName", label: "Nombre completo", type: "text", required: true },
+              {
+                name: "teamId",
+                label: "Equipo",
+                type: "select",
+                options: teamOptions,
+                required: true,
+              },
+              {
+                name: "jerseyNumber",
+                label: "Número",
+                type: "number",
+                placeholder: "23",
+                half: true,
+                required: true,
+              },
+              { name: "birthDate", label: "Fecha de nacimiento", type: "date", half: true },
             ]}
+            onSubmit={async (values) => {
+              await adminCreatePlayer({
+                data: {
+                  accessToken: accessToken!,
+                  fullName: values.fullName,
+                  teamId: values.teamId,
+                  jerseyNumber: Number(values.jerseyNumber),
+                  birthDate: values.birthDate || undefined,
+                },
+              });
+              await refresh();
+              toast.success("Jugador registrado");
+            }}
           />
         }
       />
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center">
         <div className="relative md:w-72">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar jugador" className="bg-card pl-9" aria-label="Buscar jugador" />
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar jugador"
+            className="bg-card pl-9"
+            aria-label="Buscar jugador"
+          />
         </div>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
           <FilterChip active={teamId === "all"} onClick={() => setTeamId("all")}>
             Todos
           </FilterChip>
-          {teams.map((t) => (
-            <FilterChip key={t.id} active={teamId === t.id} onClick={() => setTeamId(t.id)}>
-              {t.short}
+          {teamRows.map((team) => (
+            <FilterChip
+              key={team.id}
+              active={teamId === team.id}
+              onClick={() => setTeamId(team.id)}
+            >
+              {teamShort(team.name)}
             </FilterChip>
           ))}
         </div>
       </div>
       <Panel>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-12">#</TableHead>
-              <TableHead>Jugador</TableHead>
-              <TableHead className="hidden md:table-cell">Equipo</TableHead>
-              <TableHead className="hidden sm:table-cell">Posición</TableHead>
-              <TableHead className="text-center">PJ</TableHead>
-              <TableHead className="text-center">PPJ</TableHead>
-              <TableHead className="text-right">Acciones</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.map((p) => {
-              const team = getTeam(p.teamId)!;
-              return (
-                <TableRow key={p.id}>
-                  <TableCell className="scoreboard text-lg text-navy">{p.number}</TableCell>
-                  <TableCell className="font-semibold text-navy">{p.name}</TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <div className="flex items-center gap-2">
-                      <TeamBadge team={team} size="sm" /> {team.name}
-                    </div>
+        {players.isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" /> Cargando jugadores...
+          </div>
+        ) : players.isError ? (
+          <p className="p-6 text-sm text-destructive">
+            {players.error instanceof Error
+              ? players.error.message
+              : "No se pudieron cargar los jugadores."}
+          </p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-12">#</TableHead>
+                <TableHead>Jugador</TableHead>
+                <TableHead className="hidden md:table-cell">Equipo</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((player) => (
+                <TableRow key={player.id}>
+                  <TableCell className="scoreboard text-lg text-navy">
+                    {player.jerseyNumber}
                   </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">{p.position}</TableCell>
-                  <TableCell className="text-center tabular-nums">{p.games}</TableCell>
-                  <TableCell className="scoreboard text-center text-lg text-orange">{(p.points / p.games).toFixed(1)}</TableCell>
+                  <TableCell className="font-semibold text-navy">{player.fullName}</TableCell>
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    {player.teamName ?? "Sin equipo"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={player.active ? "orange" : "muted"} className="uppercase">
+                      {player.active ? "Activo" : "Inactivo"}
+                    </Badge>
+                  </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => notifyPending("Editar jugador")}>
-                        <Pencil />
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label="Eliminar" onClick={() => notifyPending("Eliminar jugador")}>
-                        <Trash2 className="text-destructive" />
+                      <Button variant="ghost" size="sm" onClick={() => toggle(player)}>
+                        <Power /> {player.active ? "Dar de baja" : "Reactivar"}
                       </Button>
                     </div>
                   </TableCell>
                 </TableRow>
-              );
-            })}
-            {list.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                  No se encontraron jugadores.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+              ))}
+              {list.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                    No se encontraron jugadores.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        )}
       </Panel>
     </>
   );

@@ -1,8 +1,9 @@
-import { Link } from "@tanstack/react-router";
-import { Mail, MapPin, Menu, ShieldCheck, ClipboardList } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { LayoutDashboard, LogIn, LogOut, Mail, MapPin, Menu } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useAuth } from "@/lib/auth-context";
 import { LEAGUE } from "@/lib/league-data";
 import { LeagueLogo } from "./LeagueLogo";
 
@@ -17,6 +18,15 @@ const nav = [
 
 export function PublicShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { role, loading, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const logout = async () => {
+    setOpen(false);
+    await signOut();
+    await navigate({ to: "/" });
+  };
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-navy-foreground/10 bg-navy-deep/95 backdrop-blur">
@@ -39,16 +49,25 @@ export function PublicShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="hidden items-center gap-2 lg:flex">
-            <Button variant="onNavy" size="sm" asChild>
-              <Link to="/arbitro">
-                <ClipboardList /> Árbitros
-              </Link>
-            </Button>
-            <Button variant="orange" size="sm" asChild>
-              <Link to="/admin">
-                <ShieldCheck /> Administración
-              </Link>
-            </Button>
+            {!loading &&
+              (role === "visitor" ? (
+                <Button variant="orange" size="sm" asChild>
+                  <Link to="/login">
+                    <LogIn /> Iniciar sesión
+                  </Link>
+                </Button>
+              ) : (
+                <>
+                  <Button variant="orange" size="sm" asChild>
+                    <Link to={role === "admin" ? "/admin" : "/arbitro"}>
+                      <LayoutDashboard /> {role === "admin" ? "Panel" : "Mis partidos"}
+                    </Link>
+                  </Button>
+                  <Button variant="onNavy" size="sm" onClick={logout}>
+                    <LogOut /> Salir
+                  </Button>
+                </>
+              ))}
           </div>
 
           <Sheet open={open} onOpenChange={setOpen}>
@@ -57,7 +76,10 @@ export function PublicShell({ children }: { children: ReactNode }) {
                 <Menu />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-72 border-navy-foreground/10 bg-navy-deep text-navy-foreground">
+            <SheetContent
+              side="right"
+              className="w-72 border-navy-foreground/10 bg-navy-deep text-navy-foreground"
+            >
               <SheetHeader>
                 <SheetTitle className="text-left">
                   <LeagueLogo />
@@ -77,16 +99,28 @@ export function PublicShell({ children }: { children: ReactNode }) {
                 ))}
               </nav>
               <div className="mt-8 flex flex-col gap-2">
-                <Button variant="onNavy" asChild>
-                  <Link to="/arbitro" onClick={() => setOpen(false)}>
-                    <ClipboardList /> Árbitros
-                  </Link>
-                </Button>
-                <Button variant="orange" asChild>
-                  <Link to="/admin" onClick={() => setOpen(false)}>
-                    <ShieldCheck /> Administración
-                  </Link>
-                </Button>
+                {!loading &&
+                  (role === "visitor" ? (
+                    <Button variant="orange" asChild>
+                      <Link to="/login" onClick={() => setOpen(false)}>
+                        <LogIn /> Iniciar sesión
+                      </Link>
+                    </Button>
+                  ) : (
+                    <>
+                      <Button variant="orange" asChild>
+                        <Link
+                          to={role === "admin" ? "/admin" : "/arbitro"}
+                          onClick={() => setOpen(false)}
+                        >
+                          <LayoutDashboard /> {role === "admin" ? "Panel" : "Mis partidos"}
+                        </Link>
+                      </Button>
+                      <Button variant="onNavy" onClick={logout}>
+                        <LogOut /> Salir
+                      </Button>
+                    </>
+                  ))}
               </div>
             </SheetContent>
           </Sheet>

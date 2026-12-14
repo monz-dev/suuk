@@ -1,17 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarDays, ClipboardList, Shield, Trophy, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarDays, Loader2, Shield, Trophy, Users } from "lucide-react";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
-import { StatusBadge } from "@/components/site/GameCard";
-import { StandingsTable } from "@/components/site/StandingsTable";
+import { MatchStatusBadge } from "@/components/admin/MatchStatusBadge";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Button } from "@/components/ui/button";
-import { formatDate, games, getTeam, players, teams } from "@/lib/league-data";
+import { adminGetDashboard } from "@/lib/admin.functions";
+import { toBadgeTeam } from "@/lib/admin-view";
+import { useAuth } from "@/lib/auth-context";
+import { formatDate } from "@/lib/public-data";
 
 export const Route = createFileRoute("/admin/")({
   head: () => ({
     meta: [
       { title: "Resumen · Administración Liga Camargo" },
-      { name: "description", content: "Resumen general de la temporada para el comité de la liga." },
+      {
+        name: "description",
+        content: "Resumen general de la temporada para el comité de la liga.",
+      },
       { property: "og:title", content: "Resumen · Administración Liga Camargo" },
       { property: "og:description", content: "Indicadores de la temporada." },
     ],
@@ -20,21 +26,20 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function AdminDashboard() {
-  const finals = games.filter((g) => g.status === "final");
-  const pending = games.filter((g) => g.status !== "final");
-  const rounds = [...new Set(finals.map((g) => g.round))];
-  const avgByRound = rounds.map((r) => {
-    const rg = finals.filter((g) => g.round === r);
-    const avg = rg.reduce((s, g) => s + g.homeScore! + g.awayScore!, 0) / rg.length;
-    return { round: r, avg };
-  });
-  const maxAvg = Math.max(...avgByRound.map((r) => r.avg));
+  const { accessToken } = useAuth();
 
+  const dashboard = useQuery({
+    queryKey: ["admin", "dashboard"],
+    queryFn: () => adminGetDashboard({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const data = dashboard.data;
   const kpis = [
-    { label: "Equipos", value: teams.length, icon: Shield },
-    { label: "Jugadores", value: players.length, icon: Users },
-    { label: "Partidos jugados", value: finals.length, icon: Trophy },
-    { label: "Por jugar", value: pending.length, icon: CalendarDays },
+    { label: "Equipos", value: data?.teams ?? 0, icon: Shield },
+    { label: "Jugadores", value: data?.players ?? 0, icon: Users },
+    { label: "Partidos", value: data?.matches ?? 0, icon: Trophy },
+    { label: "Próximos", value: data?.upcoming.length ?? 0, icon: CalendarDays },
   ];
 
   return (
@@ -43,79 +48,148 @@ function AdminDashboard() {
         title="Resumen"
         description="Estado general de la temporada."
         actions={
-          <>
-            <Button variant="outline" asChild>
-              <Link to="/arbitro">
-                <ClipboardList /> Captura de partidos
-              </Link>
-            </Button>
-            <Button variant="orange" asChild>
-              <Link to="/admin/partidos">
-                <CalendarDays /> Programar partido
-              </Link>
-            </Button>
-          </>
+          <Button variant="orange" asChild>
+            <Link to="/admin/partidos">
+              <CalendarDays /> Programar partido
+            </Link>
+          </Button>
         }
       />
 
+      {dashboard.isError && (
+        <p className="mb-6 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+          {dashboard.error instanceof Error
+            ? dashboard.error.message
+            : "No se pudo cargar el resumen."}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {kpis.map(({ label, value, icon: Icon }, i) => (
+        {kpis.map(({ label, value, icon: Icon }, index) => (
           <div
             key={label}
-            className={i === 0 ? "court-lines rounded-xl bg-gradient-navy p-5 text-navy-foreground shadow-card" : "rounded-xl border bg-card p-5 shadow-card"}
+            className={
+              index === 0
+                ? "court-lines rounded-xl bg-gradient-navy p-5 text-navy-foreground shadow-card"
+                : "rounded-xl border bg-card p-5 shadow-card"
+            }
           >
             <div className="flex items-center justify-between">
-              <span className={i === 0 ? "text-sm text-navy-foreground/70" : "text-sm text-muted-foreground"}>{label}</span>
+              <span
+                className={
+                  index === 0 ? "text-sm text-navy-foreground/70" : "text-sm text-muted-foreground"
+                }
+              >
+                {label}
+              </span>
               <Icon className="size-5 text-orange" />
             </div>
-            <p className={i === 0 ? "scoreboard mt-3 text-5xl" : "scoreboard mt-3 text-5xl text-navy"}>{value}</p>
+            <p
+              className={
+                index === 0 ? "scoreboard mt-3 text-5xl" : "scoreboard mt-3 text-5xl text-navy"
+              }
+            >
+              {value}
+            </p>
           </div>
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        <Panel title="Próximos partidos" className="xl:col-span-2" action={<Link to="/admin/partidos" className="text-sm font-semibold text-orange hover:underline">Ver todos</Link>}>
-          <ul className="divide-y">
-            {pending.slice(0, 6).map((g) => {
-              const home = getTeam(g.homeId)!;
-              const away = getTeam(g.awayId)!;
-              return (
-                <li key={g.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <Panel
+          title="Próximos partidos"
+          action={
+            <Link
+              to="/admin/partidos"
+              className="text-sm font-semibold text-orange hover:underline"
+            >
+              Ver todos
+            </Link>
+          }
+        >
+          {dashboard.isLoading ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" /> Cargando...
+            </div>
+          ) : data && data.upcoming.length > 0 ? (
+            <ul className="divide-y">
+              {data.upcoming.map((match) => (
+                <li key={match.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <span className="w-24 text-xs text-muted-foreground">
-                    {formatDate(g.date)}
+                    {formatDate(match.date)}
                     <br />
-                    <span className="font-semibold text-navy">{g.time} h</span>
+                    <span className="font-semibold text-navy">{match.time} h</span>
                   </span>
                   <span className="flex flex-1 items-center gap-2 text-sm font-semibold text-navy">
-                    <TeamBadge team={home} size="sm" /> {home.name}
+                    <TeamBadge team={toBadgeTeam(match.home)} size="sm" />{" "}
+                    {match.home?.name ?? "Local"}
                     <span className="px-1 text-muted-foreground">vs</span>
-                    <TeamBadge team={away} size="sm" /> {away.name}
+                    <TeamBadge team={toBadgeTeam(match.away)} size="sm" />{" "}
+                    {match.away?.name ?? "Visitante"}
                   </span>
-                  <span className="hidden text-xs text-muted-foreground md:inline">{g.referee}</span>
-                  <StatusBadge status={g.status} />
+                  <span className="hidden text-xs text-muted-foreground md:inline">
+                    {match.refereeName ?? "Sin árbitro"}
+                  </span>
+                  <MatchStatusBadge status={match.status} />
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 py-8 text-center text-sm text-muted-foreground">
+              No hay partidos programados.
+            </p>
+          )}
         </Panel>
 
-        <Panel title="Puntos promedio por jornada">
-          <div className="flex h-56 items-end gap-3 px-5 pb-4 pt-6">
-            {avgByRound.map((r) => (
-              <div key={r.round} className="flex flex-1 flex-col items-center gap-2">
-                <span className="text-xs font-semibold text-navy">{Math.round(r.avg)}</span>
-                <div className="w-full rounded-t-md bg-gradient-orange" style={{ height: `${(r.avg / maxAvg) * 140}px` }} />
-                <span className="font-display text-xs font-semibold uppercase text-muted-foreground">J{r.round}</span>
-              </div>
-            ))}
-          </div>
+        <Panel title="Resultados recientes">
+          {data && data.recent.length > 0 ? (
+            <ul className="divide-y">
+              {data.recent.map((match) => (
+                <li key={match.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <span className="w-24 text-xs text-muted-foreground">
+                    {formatDate(match.date)}
+                    <br />
+                    <span className="font-semibold text-navy">{match.time} h</span>
+                  </span>
+                  <span className="flex flex-1 items-center gap-2 text-sm font-semibold text-navy">
+                    <TeamBadge team={toBadgeTeam(match.home)} size="sm" />{" "}
+                    {match.home?.name ?? "Local"}
+                    <span className="scoreboard px-1 text-orange">
+                      {match.homeScore}-{match.awayScore}
+                    </span>
+                    <TeamBadge team={toBadgeTeam(match.away)} size="sm" />{" "}
+                    {match.away?.name ?? "Visitante"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-5 py-8 text-center text-sm text-muted-foreground">
+              Aún no hay partidos finalizados.
+            </p>
+          )}
         </Panel>
       </div>
 
-      <div className="mt-6">
-        <h2 className="mb-3 text-xl font-bold uppercase text-navy">Tabla de posiciones</h2>
-        <StandingsTable />
-      </div>
+      <Panel className="mt-6" title="Accesos rápidos">
+        <div className="grid gap-3 p-5 sm:grid-cols-3">
+          <Button variant="outline" asChild>
+            <Link to="/admin/arbitros">
+              <Users /> Árbitros
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/admin/equipos">
+              <Shield /> Equipos
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/admin/jugadores">
+              <Users /> Jugadores
+            </Link>
+          </Button>
+        </div>
+      </Panel>
     </>
   );
 }
