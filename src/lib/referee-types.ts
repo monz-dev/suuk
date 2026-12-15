@@ -27,9 +27,39 @@ export interface CapturePlayer {
   teamId: string;
 }
 
+export type CaptureSide = "home" | "away";
+export type CaptureKind = "pts" | "foul";
+
+/** Evento ya guardado en `match_events`, listo para pintar en la captura. */
+export interface CaptureEventView {
+  id: string;
+  side: CaptureSide;
+  playerId: string;
+  kind: CaptureKind;
+  value: number;
+  period: number;
+}
+
 export interface CaptureData {
   match: RefereeMatch;
   home: RefereeTeam;
   away: RefereeTeam;
   players: CapturePlayer[];
+  events: CaptureEventView[];
+}
+
+export interface RecordCaptureEventInput {
+  /** UUID generado en el dispositivo; permite reintentar sin duplicar. */
+  clientEventId: string;
+  side: CaptureSide;
+  playerId: string;
+  kind: CaptureKind;
+  value: number;
+  period: number;
+}
+
+export interface CaptureSaveResult {
+  event: CaptureEventView;
+  homeScore: number;
+  awayScore: number;
 }
