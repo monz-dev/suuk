@@ -17,15 +17,15 @@ Detalle de rutas, capas y modelo de datos en [`ARQUITECTURA.md`](./ARQUITECTURA.
 
 ## Stack
 
-| Área | Tecnología |
-| --- | --- |
-| Framework | TanStack Start (SSR sobre React 19) |
-| Enrutado | TanStack Router (file-based) |
-| Datos | TanStack Query v5 + Supabase (Postgres + RLS + Auth) |
-| UI | Tailwind CSS 4 + shadcn/ui (Radix) |
-| Build | Vite 8 + Nitro |
-| Tests | Vitest + Testing Library |
-| Runtime | Bun |
+| Área      | Tecnología                                           |
+| --------- | ---------------------------------------------------- |
+| Framework | TanStack Start (SSR sobre React 19)                  |
+| Enrutado  | TanStack Router (file-based)                         |
+| Datos     | TanStack Query v5 + Supabase (Postgres + RLS + Auth) |
+| UI        | Tailwind CSS 4 + shadcn/ui (Radix)                   |
+| Build     | Vite 8 + Nitro                                       |
+| Tests     | Vitest + Testing Library                             |
+| Runtime   | Bun                                                  |
 
 ## Requisitos
 
@@ -51,7 +51,8 @@ SUPABASE_SERVICE_ROLE_KEY=...
 
 También se aceptan las variantes `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` y
 `SUPABASE_ANON_KEY`. `SUPABASE_SERVICE_ROLE_KEY` solo se usa en el servidor para crear cuentas de
-árbitro y ejecutar las operaciones del panel admin; agrégala también en las variables del hosting.
+árbitro, ejecutar las operaciones del panel admin y guardar la captura de los partidos; agrégala
+también en las variables del hosting.
 El cliente de navegador (`src/integrations/supabase/client.ts`) usa una llave publicable embebida,
 pública por diseño. Nunca commitees la service role key ni otros secretos.
 
@@ -60,6 +61,20 @@ pública por diseño. Nunca commitees la service role key ni otros secretos.
 - **Visitante**: navega el sitio público sin iniciar sesión.
 - **Árbitro**: el administrador crea su cuenta en `/admin/arbitros`; solo ve y captura sus partidos asignados.
 - **Administrador**: gestiona árbitros, equipos, jugadores y partidos desde `/admin`.
+
+### Captura de partidos
+
+Cada punto y falta que registra el árbitro se guarda de inmediato en `match_events`; el marcador
+de `matches` se recalcula con los eventos válidos y el partido pasa a `live`. Al finalizar se
+registra la participación del plantel en `match_player_participation`, se guardan los marcadores
+finales y el partido queda en `finished`, por lo que aparece en resultados, standings y
+estadísticas públicas. Deshacer una jugada la marca como anulada (`is_void`) sin borrar historial.
+
+La captura es offline-first: si se cae la conexión, las jugadas quedan en `localStorage` con el
+prefijo `suuk:capture:<matchId>` y se reintentan automáticamente al volver internet o cada 10
+segundos. Cada jugada lleva un UUID generado en el dispositivo; el servidor lo usa como `id` de
+`match_events`, así que un reintento no duplica puntos ni faltas. No se puede finalizar el partido
+mientras haya jugadas pendientes de sincronizar.
 
 Antes de usar el panel por primera vez:
 
@@ -74,16 +89,16 @@ WHERE id = (SELECT id FROM auth.users WHERE email = 'tu-correo@ejemplo.com');
 
 ## Scripts
 
-| Script | Acción |
-| --- | --- |
-| `bun run dev` | Servidor de desarrollo |
-| `bun run build` | Build de producción (Nitro) |
-| `bun run build:dev` | Build en modo desarrollo |
-| `bun run preview` | Preview del build |
-| `bun run lint` | ESLint |
-| `bun run format` | Prettier |
-| `bun run test` | Tests (Vitest) |
-| `bun run test:watch` | Tests en modo watch |
+| Script               | Acción                      |
+| -------------------- | --------------------------- |
+| `bun run dev`        | Servidor de desarrollo      |
+| `bun run build`      | Build de producción (Nitro) |
+| `bun run build:dev`  | Build en modo desarrollo    |
+| `bun run preview`    | Preview del build           |
+| `bun run lint`       | ESLint                      |
+| `bun run format`     | Prettier                    |
+| `bun run test`       | Tests (Vitest)              |
+| `bun run test:watch` | Tests en modo watch         |
 
 ## Build y despliegue
 

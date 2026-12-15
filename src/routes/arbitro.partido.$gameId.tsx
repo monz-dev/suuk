@@ -1,15 +1,44 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, Pause, Play, RotateCcw, Undo2 } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  CloudUpload,
+  Loader2,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Undo2,
+  WifiOff,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Panel } from "@/components/admin/AdminPageHeader";
 import { TeamBadge } from "@/components/site/TeamBadge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { getMyMatchForCapture } from "@/lib/auth.functions";
+import { finishMatchCapture, getMyMatchForCapture } from "@/lib/auth.functions";
 import { useAuth } from "@/lib/auth-context";
 import { toBadgeTeam } from "@/lib/admin-view";
-import type { CapturePlayer, RefereeTeam } from "@/lib/referee-types";
-import { notifyPending } from "@/lib/pending";
+import { useOfflineCapture } from "@/lib/use-offline-capture";
+import type {
+  CaptureData,
+  CaptureEventView,
+  CaptureKind,
+  CapturePlayer,
+  CaptureSide,
+  RefereeTeam,
+} from "@/lib/referee-types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/arbitro/partido/$gameId")({
@@ -31,17 +60,6 @@ export const Route = createFileRoute("/arbitro/partido/$gameId")({
 });
 
 const PERIOD_SECONDS = 10 * 60;
-
-type Side = "home" | "away";
-interface CaptureEvent {
-  id: number;
-  side: Side;
-  playerId: string;
-  kind: "pts" | "foul";
-  value: number;
-  period: number;
-  clock: number;
-}
 
 const fmtClock = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
@@ -84,13 +102,36 @@ function GameCapture() {
   return <CaptureScreen data={capture.data} />;
 }
 
-function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureData }) {
+function CaptureScreen({ data }: { data: CaptureData }) {
   const { match, home, away, players } = data;
+  const { accessToken } = useAuth();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
-  const [period, setPeriod] = useState(1);
+  const [period, setPeriod] = useState(() =>
+    Math.max(1, ...data.events.map((event) => event.period)),
+  );
   const [clock, setClock] = useState(PERIOD_SECONDS);
   const [running, setRunning] = useState(false);
-  const [events, setEvents] = useState<CaptureEvent[]>([]);
+  const [finalizing, setFinalizing] = useState(false);
+  const [finished, setFinished] = useState(match.status === "finished");
+
+  const {
+    events,
+    pendingCount,
+    syncing,
+    online,
+    syncError,
+    add: addEvent,
+    undo: undoEvent,
+    flush,
+    clear,
+  } = useOfflineCapture({
+    matchId: match.id,
+    accessToken,
+    serverEvents: data.events,
+    finished,
+  });
 
   useEffect(() => {
     if (!running) return;
@@ -106,17 +147,42 @@ function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureDa
     return () => clearInterval(id);
   }, [running]);
 
-  const add = (side: Side, playerId: string, kind: CaptureEvent["kind"], value: number) =>
-    setEvents((current) => [
-      ...current,
-      { id: Date.now() + Math.random(), side, playerId, kind, value, period, clock },
-    ]);
+  const add = (side: CaptureSide, playerId: string, kind: CaptureKind, value: number) =>
+    addEvent(side, playerId, kind, value, period);
 
-  const score = (side: Side) =>
+  const undo = () => undoEvent();
+
+  const finalize = async () => {
+    if (!accessToken) return;
+    setFinalizing(true);
+    try {
+      const synced = await flush();
+      if (!synced) {
+        toast.error(
+          "Hay jugadas pendientes de sincronizar. Revisa tu conexión y vuelve a intentar.",
+        );
+        return;
+      }
+      await finishMatchCapture({ data: { accessToken, matchId: match.id } });
+      clear();
+      setFinished(true);
+      setRunning(false);
+      await queryClient.invalidateQueries({ queryKey: ["referee", "matches"] });
+      await queryClient.invalidateQueries({ queryKey: ["referee", "match", match.id] });
+      toast.success("Partido finalizado. Marcador y estadísticas guardados.");
+      navigate({ to: "/arbitro" });
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "No se pudo finalizar el partido.");
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  const score = (side: CaptureSide) =>
     events
       .filter((event) => event.side === side && event.kind === "pts")
       .reduce((sum, event) => sum + event.value, 0);
-  const teamFouls = (side: Side) =>
+  const teamFouls = (side: CaptureSide) =>
     events.filter(
       (event) => event.side === side && event.kind === "foul" && event.period === period,
     ).length;
@@ -137,6 +203,51 @@ function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureDa
           <ArrowLeft /> Partidos asignados
         </Link>
       </Button>
+
+      {finished && (
+        <div className="rounded-xl border border-orange/40 bg-orange/10 px-4 py-3 text-sm text-navy">
+          <strong className="font-semibold">Partido finalizado.</strong> El marcador y las
+          estadísticas ya están guardados.
+        </div>
+      )}
+
+      {!finished && (!online || pendingCount > 0) && (
+        <div
+          className={cn(
+            "flex flex-col gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between",
+            online
+              ? "border-orange/40 bg-orange/10 text-navy"
+              : "border-destructive/40 bg-destructive/10 text-destructive",
+          )}
+        >
+          <div className="flex items-start gap-2">
+            {online ? (
+              <CloudUpload className="mt-0.5 size-4 shrink-0" />
+            ) : (
+              <WifiOff className="mt-0.5 size-4 shrink-0" />
+            )}
+            <div>
+              <p className="font-semibold">
+                {!online
+                  ? "Sin conexión. La captura se guarda en este dispositivo."
+                  : syncing
+                    ? `Sincronizando ${pendingCount} cambio(s)...`
+                    : `${pendingCount} cambio(s) pendiente(s) de sincronizar.`}
+              </p>
+              <p className="text-xs opacity-80">
+                {!online
+                  ? "Al volver internet se subirá todo automáticamente."
+                  : (syncError ?? "Se reintenta automáticamente cada 10 segundos.")}
+              </p>
+            </div>
+          </div>
+          {online && pendingCount > 0 && (
+            <Button size="sm" variant="outline" onClick={() => void flush()} disabled={syncing}>
+              {syncing ? <Loader2 className="animate-spin" /> : <RefreshCw />} Reintentar
+            </Button>
+          )}
+        </div>
+      )}
 
       <section className="court-lines overflow-hidden rounded-2xl bg-gradient-navy p-4 text-navy-foreground shadow-card md:p-6">
         <p className="mb-4 text-center font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange">
@@ -185,6 +296,7 @@ function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureDa
           side="home"
           events={events}
           onAdd={add}
+          disabled={finished}
         />
         <RosterPanel
           team={away}
@@ -192,20 +304,32 @@ function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureDa
           side="away"
           events={events}
           onAdd={add}
+          disabled={finished}
         />
       </div>
 
       <Panel
         title="Jugadas registradas"
         action={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!events.length}
-            onClick={() => setEvents((current) => current.slice(0, -1))}
-          >
-            <Undo2 /> Deshacer
-          </Button>
+          <div className="flex items-center gap-3">
+            {syncing ? (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" /> Sincronizando
+              </span>
+            ) : pendingCount > 0 ? (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <CloudUpload className="size-3" /> Guardado local ({pendingCount})
+              </span>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!events.length || finished}
+              onClick={undo}
+            >
+              <Undo2 /> Deshacer
+            </Button>
+          </div>
         }
       >
         {events.length === 0 ? (
@@ -221,9 +345,7 @@ function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureDa
                   key={event.id}
                   className="flex items-center justify-between gap-3 px-5 py-2 text-sm"
                 >
-                  <span className="scoreboard text-muted-foreground">
-                    P{event.period} · {fmtClock(event.clock)}
-                  </span>
+                  <span className="scoreboard text-xs text-muted-foreground">P{event.period}</span>
                   <span className="flex-1 truncate">
                     #{player?.number} {player?.name} (
                     {event.side === "home" ? toBadgeTeam(home).short : toBadgeTeam(away).short})
@@ -244,16 +366,41 @@ function CaptureScreen({ data }: { data: import("@/lib/referee-types").CaptureDa
       </Panel>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-        <Button variant="outline" size="lg" onClick={nextPeriod} disabled={period >= 5}>
+        <Button variant="outline" size="lg" onClick={nextPeriod} disabled={period >= 5 || finished}>
           Siguiente periodo
         </Button>
-        <Button
-          variant="orange"
-          size="lg"
-          onClick={() => notifyPending("Finalizar y guardar el partido")}
-        >
-          Finalizar partido
-        </Button>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="orange"
+              size="lg"
+              disabled={
+                finished ||
+                finalizing ||
+                pendingCount > 0 ||
+                syncing ||
+                !online ||
+                events.length === 0
+              }
+            >
+              {finalizing && <Loader2 className="animate-spin" />}
+              {finished ? "Partido finalizado" : "Finalizar partido"}
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>¿Finalizar el partido?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Se guardará el marcador final y las estadísticas de todos los jugadores. El partido
+                dejará de aparecer en tu lista de captura.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Volver</AlertDialogCancel>
+              <AlertDialogAction onClick={finalize}>Finalizar y guardar</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   );
@@ -286,14 +433,16 @@ function RosterPanel({
   side,
   events,
   onAdd,
+  disabled,
 }: {
   team: RefereeTeam;
   roster: CapturePlayer[];
-  side: Side;
-  events: CaptureEvent[];
-  onAdd: (side: Side, playerId: string, kind: CaptureEvent["kind"], value: number) => void;
+  side: CaptureSide;
+  events: CaptureEventView[];
+  onAdd: (side: CaptureSide, playerId: string, kind: CaptureKind, value: number) => void;
+  disabled: boolean;
 }) {
-  const stat = (player: CapturePlayer, kind: CaptureEvent["kind"]) =>
+  const stat = (player: CapturePlayer, kind: CaptureKind) =>
     events
       .filter((event) => event.playerId === player.id && event.kind === kind)
       .reduce((sum, event) => sum + (kind === "pts" ? event.value : 1), 0);
@@ -328,7 +477,7 @@ function RosterPanel({
                       size="sm"
                       variant="outline"
                       className="w-10 font-bold"
-                      disabled={out}
+                      disabled={out || disabled}
                       onClick={() => onAdd(side, player.id, "pts", value)}
                       aria-label={`${value} puntos para ${player.name}`}
                     >
@@ -338,7 +487,7 @@ function RosterPanel({
                   <Button
                     size="sm"
                     variant="destructive"
-                    disabled={out}
+                    disabled={out || disabled}
                     onClick={() => onAdd(side, player.id, "foul", 1)}
                     aria-label={`Falta de ${player.name}`}
                   >
