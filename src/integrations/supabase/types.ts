@@ -14,6 +14,47 @@ export type Database = {
   }
   public: {
     Tables: {
+      leagues: {
+        Row: {
+          active: boolean
+          city: string | null
+          created_at: string
+          id: string
+          name: string
+          owner_id: string
+          short_name: string | null
+          slug: string
+        }
+        Insert: {
+          active?: boolean
+          city?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          owner_id: string
+          short_name?: string | null
+          slug: string
+        }
+        Update: {
+          active?: boolean
+          city?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          short_name?: string | null
+          slug?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leagues_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       match_event_corrections: {
         Row: {
           corrected_by: string
@@ -329,6 +370,7 @@ export type Database = {
           home_score: number
           home_team_id: string
           id: string
+          league_id: string | null
           match_date: string
           round_number: number | null
           start_time: string
@@ -345,6 +387,7 @@ export type Database = {
           home_score?: number
           home_team_id: string
           id?: string
+          league_id?: string | null
           match_date: string
           round_number?: number | null
           start_time: string
@@ -361,6 +404,7 @@ export type Database = {
           home_score?: number
           home_team_id?: string
           id?: string
+          league_id?: string | null
           match_date?: string
           round_number?: number | null
           start_time?: string
@@ -401,6 +445,13 @@ export type Database = {
             columns: ["home_team_id"]
             isOneToOne: false
             referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
             referencedColumns: ["id"]
           },
           {
@@ -503,6 +554,7 @@ export type Database = {
           full_name: string
           id: string
           jersey_number: number
+          league_id: string | null
           photo_url: string | null
           team_id: string | null
         }
@@ -513,6 +565,7 @@ export type Database = {
           full_name: string
           id?: string
           jersey_number: number
+          league_id?: string | null
           photo_url?: string | null
           team_id?: string | null
         }
@@ -523,10 +576,18 @@ export type Database = {
           full_name?: string
           id?: string
           jersey_number?: number
+          league_id?: string | null
           photo_url?: string | null
           team_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "players_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "players_team_id_fkey"
             columns: ["team_id"]
@@ -549,6 +610,7 @@ export type Database = {
           created_at: string
           full_name: string
           id: string
+          league_id: string | null
           role: string
         }
         Insert: {
@@ -556,6 +618,7 @@ export type Database = {
           created_at?: string
           full_name: string
           id: string
+          league_id?: string | null
           role?: string
         }
         Update: {
@@ -563,9 +626,18 @@ export type Database = {
           created_at?: string
           full_name?: string
           id?: string
+          league_id?: string | null
           role?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       teams: {
         Row: {
@@ -573,6 +645,7 @@ export type Database = {
           coach_name: string | null
           created_at: string
           id: string
+          league_id: string | null
           logo_url: string | null
           name: string
           uniform_color: string | null
@@ -582,6 +655,7 @@ export type Database = {
           coach_name?: string | null
           created_at?: string
           id?: string
+          league_id?: string | null
           logo_url?: string | null
           name: string
           uniform_color?: string | null
@@ -591,11 +665,20 @@ export type Database = {
           coach_name?: string | null
           created_at?: string
           id?: string
+          league_id?: string | null
           logo_url?: string | null
           name?: string
           uniform_color?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "teams_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tournament_teams: {
         Row: {
@@ -643,6 +726,7 @@ export type Database = {
           end_date: string | null
           format: string
           id: string
+          league_id: string | null
           name: string
           points_loss: number
           points_win: number
@@ -655,6 +739,7 @@ export type Database = {
           end_date?: string | null
           format: string
           id?: string
+          league_id?: string | null
           name: string
           points_loss?: number
           points_win?: number
@@ -667,6 +752,7 @@ export type Database = {
           end_date?: string | null
           format?: string
           id?: string
+          league_id?: string | null
           name?: string
           points_loss?: number
           points_win?: number
@@ -674,7 +760,15 @@ export type Database = {
           start_date?: string | null
           status?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tournaments_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -684,6 +778,7 @@ export type Database = {
           games_lost: number | null
           games_played: number | null
           games_won: number | null
+          league_id: string | null
           personal_fouls: number | null
           player_id: string | null
           player_name: string | null
@@ -703,6 +798,13 @@ export type Database = {
             referencedRelation: "tournaments"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "teams_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
         ]
       }
       team_tournament_standings: {
@@ -711,6 +813,7 @@ export type Database = {
           games_lost: number | null
           games_played: number | null
           games_won: number | null
+          league_id: string | null
           point_difference: number | null
           points_against: number | null
           points_for: number | null
@@ -740,6 +843,13 @@ export type Database = {
             columns: ["tournament_id"]
             isOneToOne: false
             referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournaments_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
             referencedColumns: ["id"]
           },
         ]

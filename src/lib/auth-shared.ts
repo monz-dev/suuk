@@ -2,11 +2,21 @@
 
 export type UserRole = "admin" | "official" | "visitor";
 
+export interface AuthProfileLeague {
+  id: string;
+  name: string;
+  shortName: string | null;
+  slug: string;
+  city: string | null;
+}
+
 export interface AuthProfile {
   id: string;
   full_name: string;
   role: string;
   active: boolean;
+  leagueId: string | null;
+  league: AuthProfileLeague | null;
 }
 
 const OFFICIAL_ROLES = ["official", "referee", "oficial", "arbitro", "árbitro", "arbiter"];

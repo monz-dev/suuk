@@ -20,6 +20,8 @@ interface AuthContextValue {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<AuthProfile | null>;
   signOut: () => Promise<void>;
+  /** Re-fetches the current profile so league changes show up immediately. */
+  refreshProfile: () => Promise<AuthProfile | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -97,6 +99,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    const accessToken = session?.access_token;
+    if (!accessToken) {
+      setProfile(null);
+      return null;
+    }
+    try {
+      const nextProfile = await getMyProfile({ data: { accessToken } });
+      setProfile(nextProfile);
+      return nextProfile;
+    } catch {
+      return null;
+    }
+  }, [session]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -106,8 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       signIn,
       signOut,
+      refreshProfile,
     }),
-    [session, profile, loading, signIn, signOut],
+    [session, profile, loading, signIn, signOut, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

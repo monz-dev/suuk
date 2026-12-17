@@ -35,6 +35,7 @@ import {
   adminListMatches,
   adminListReferees,
   adminListTeams,
+  adminListTournaments,
   adminUpdateMatchSchedule,
 } from "@/lib/admin.functions";
 import type { AdminMatch } from "@/lib/admin-types";
@@ -45,9 +46,9 @@ import { formatDate } from "@/lib/public-data";
 export const Route = createFileRoute("/admin/partidos")({
   head: () => ({
     meta: [
-      { title: "Partidos · Administración Liga Camargo" },
+      { title: "Partidos · Administración" },
       { name: "description", content: "Programa partidos, asigna árbitros y revisa marcadores." },
-      { property: "og:title", content: "Partidos · Administración Liga Camargo" },
+      { property: "og:title", content: "Partidos · Administración" },
       { property: "og:description", content: "Gestión del calendario de la liga." },
     ],
   }),
@@ -63,6 +64,11 @@ const filters = [
 ] as const;
 
 const NO_REFEREE = "__none__";
+const NO_TOURNAMENT = "__none__";
+
+function tournamentIdFromValue(value: string | undefined): string | null {
+  return value && value !== NO_TOURNAMENT ? value : null;
+}
 
 function AdminGames() {
   const { accessToken } = useAuth();
@@ -87,8 +93,15 @@ function AdminGames() {
     enabled: Boolean(accessToken),
   });
 
+  const tournaments = useQuery({
+    queryKey: ["admin", "tournaments"],
+    queryFn: () => adminListTournaments({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
   const teamRows = (teams.data ?? []).filter((team) => team.active);
   const refereeRows = (referees.data ?? []).filter((referee) => referee.active);
+  const tournamentRows = tournaments.data ?? [];
   const all = matches.data ?? [];
   const list = filter === "all" ? all : all.filter((match) => match.status === filter);
 
@@ -96,6 +109,10 @@ function AdminGames() {
   const refereeOptions = [
     { value: NO_REFEREE, label: "Sin árbitro" },
     ...refereeRows.map((referee) => ({ value: referee.id, label: referee.fullName })),
+  ];
+  const tournamentOptions = [
+    { value: NO_TOURNAMENT, label: "Sin torneo" },
+    ...tournamentRows.map((tournament) => ({ value: tournament.id, label: tournament.name })),
   ];
 
   const refreshMatches = () => queryClient.invalidateQueries({ queryKey: ["admin", "matches"] });
@@ -119,8 +136,9 @@ function AdminGames() {
           <AdminFormDialog
             triggerLabel="Nuevo partido"
             title="Programar partido"
-            description="Define equipos, fecha, horario y árbitro."
+            description="Define equipos, fecha, horario, torneo y árbitro."
             submitLabel="Programar"
+            initial={{ tournamentId: NO_TOURNAMENT }}
             fields={[
               {
                 name: "homeTeamId",
@@ -144,8 +162,14 @@ function AdminGames() {
                 name: "court",
                 label: "Sede",
                 type: "text",
-                placeholder: "Gimnasio Municipal Camargo",
+                placeholder: "Gimnasio Municipal",
                 required: true,
+              },
+              {
+                name: "tournamentId",
+                label: "Torneo",
+                type: "select",
+                options: tournamentOptions,
               },
               { name: "round", label: "Jornada", type: "number", placeholder: "1", half: true },
               {
@@ -166,6 +190,7 @@ function AdminGames() {
                   date: values.date,
                   time: values.time,
                   court: values.court,
+                              tournamentId: tournamentIdFromValue(values["tournamentId"]),
                   round,
                   refereeId:
                     values.refereeId && values.refereeId !== NO_REFEREE ? values.refereeId : null,
@@ -208,6 +233,7 @@ function AdminGames() {
                 <TableHead className="hidden md:table-cell">Fecha</TableHead>
                 <TableHead className="hidden lg:table-cell">Sede</TableHead>
                 <TableHead className="hidden lg:table-cell">Árbitro</TableHead>
+                <TableHead className="hidden xl:table-cell">Torneo</TableHead>
                 <TableHead className="text-center">Marcador</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Acciones</TableHead>
@@ -237,6 +263,9 @@ function AdminGames() {
                   <TableCell className="hidden text-sm lg:table-cell">
                     {match.refereeName ?? "Sin asignar"}
                   </TableCell>
+                  <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
+                    {match.tournamentName ?? "—"}
+                  </TableCell>
                   <TableCell className="scoreboard text-center text-lg text-navy">
                     {match.status === "finished" ? `${match.homeScore}-${match.awayScore}` : "–"}
                   </TableCell>
@@ -254,7 +283,12 @@ function AdminGames() {
                             <Pencil />
                           </Button>
                         }
-                        initial={{ date: match.date, time: match.time, court: match.court }}
+                        initial={{
+                          date: match.date,
+                          time: match.time,
+                          court: match.court,
+                          tournamentId: match.tournamentId ?? NO_TOURNAMENT,
+                        }}
                         fields={[
                           {
                             name: "date",
@@ -265,6 +299,12 @@ function AdminGames() {
                           },
                           { name: "time", label: "Hora", type: "time", half: true, required: true },
                           { name: "court", label: "Sede", type: "text", required: true },
+                          {
+                            name: "tournamentId",
+                            label: "Torneo",
+                            type: "select",
+                            options: tournamentOptions,
+                          },
                         ]}
                         onSubmit={async (values) => {
                           await adminUpdateMatchSchedule({
@@ -274,6 +314,7 @@ function AdminGames() {
                               date: values.date,
                               time: values.time,
                               court: values.court,
+                  tournamentId: tournamentIdFromValue(values["tournamentId"]),
                             },
                           });
                           await refreshMatches();
@@ -341,7 +382,7 @@ function AdminGames() {
               ))}
               {list.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
                     No hay partidos con este filtro.
                   </TableCell>
                 </TableRow>

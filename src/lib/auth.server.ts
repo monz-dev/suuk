@@ -78,14 +78,51 @@ export async function verifyAccessToken(accessToken: string) {
   return data.user;
 }
 
+interface ProfileRow {
+  id: string;
+  full_name: string;
+  role: string;
+  active: boolean;
+  league_id: string | null;
+  league: {
+    id: string;
+    name: string;
+    short_name: string | null;
+    slug: string;
+    city: string | null;
+  } | null;
+}
+
+function toAuthProfile(row: ProfileRow): AuthProfile {
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    role: row.role,
+    active: row.active,
+    leagueId: row.league_id,
+    league: row.league
+      ? {
+          id: row.league.id,
+          name: row.league.name,
+          shortName: row.league.short_name,
+          slug: row.league.slug,
+          city: row.league.city,
+        }
+      : null,
+  };
+}
+
 async function readProfile(client: DbClient, userId: string): Promise<AuthProfile | null> {
   const { data, error } = await client
     .from("profiles")
-    .select("id, full_name, role, active")
+    .select(
+      "id, full_name, role, active, league_id, league:leagues!profiles_league_id_fkey(id, name, short_name, slug, city)",
+    )
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(`No se pudo leer el perfil: ${error.message}`);
-  return (data as AuthProfile | null) ?? null;
+  if (!data) return null;
+  return toAuthProfile(data as unknown as ProfileRow);
 }
 
 export async function getProfileForToken(accessToken: string): Promise<AuthProfile | null> {
@@ -102,6 +139,17 @@ export async function requireAdmin(accessToken: string) {
     throw new Error("No tienes permiso de administrador.");
   }
   return { user, profile, client };
+}
+
+export async function requireAdminLeague(accessToken: string) {
+  const context = await requireAdmin(accessToken);
+  const { league } = context.profile;
+  if (!context.profile.leagueId || !league) {
+    throw new Error(
+      'Tu cuenta de administrador aún no tiene una liga configurada. Configúrala en "Mi liga".',
+    );
+  }
+  return { ...context, league };
 }
 
 export async function requireOfficial(accessToken: string) {

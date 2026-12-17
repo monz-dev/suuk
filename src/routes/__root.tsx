@@ -79,21 +79,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Liga Municipal de Básquetbol Camargo" },
+      { title: "Liga de Básquetbol" },
       {
         name: "description",
-        content:
-          "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
+        content: "Resultados, calendario, estadísticas y equipos de la liga.",
       },
       // Pre-launch: keep the whole site out of search indexes until it is finished.
       // At launch, remove these two entries from the root head.
       { name: "robots", content: "noindex, nofollow, noarchive" },
       { name: "googlebot", content: "noindex, nofollow" },
-      { property: "og:title", content: "Liga Municipal de Básquetbol Camargo" },
+      { property: "og:title", content: "Liga de Básquetbol" },
       {
         property: "og:description",
-        content:
-          "Resultados, calendario, estadísticas y equipos de la Liga Municipal de Básquetbol Camargo.",
+        content: "Resultados, calendario, estadísticas y equipos de la liga.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

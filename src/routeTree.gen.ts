@@ -21,7 +21,9 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminArbitrosRouteImport } from './routes/admin.arbitros'
 import { Route as AdminEquiposRouteImport } from './routes/admin.equipos'
 import { Route as AdminJugadoresRouteImport } from './routes/admin.jugadores'
+import { Route as AdminLigaRouteImport } from './routes/admin.liga'
 import { Route as AdminPartidosRouteImport } from './routes/admin.partidos'
+import { Route as AdminTorneosRouteImport } from './routes/admin.torneos'
 import { Route as ArbitroIndexRouteImport } from './routes/arbitro.index'
 import { Route as EquiposIndexRouteImport } from './routes/equipos.index'
 import { Route as EquiposTeamIdRouteImport } from './routes/equipos.$teamId'
@@ -87,9 +89,19 @@ const AdminJugadoresRoute = AdminJugadoresRouteImport.update({
   path: '/jugadores',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLigaRoute = AdminLigaRouteImport.update({
+  id: '/liga',
+  path: '/liga',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminPartidosRoute = AdminPartidosRouteImport.update({
   id: '/partidos',
   path: '/partidos',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminTorneosRoute = AdminTorneosRouteImport.update({
+  id: '/torneos',
+  path: '/torneos',
   getParentRoute: () => AdminRoute,
 } as any)
 const ArbitroIndexRoute = ArbitroIndexRouteImport.update({
@@ -125,7 +137,9 @@ export interface FileRoutesByFullPath {
   '/admin/arbitros': typeof AdminArbitrosRoute
   '/admin/equipos': typeof AdminEquiposRoute
   '/admin/jugadores': typeof AdminJugadoresRoute
+  '/admin/liga': typeof AdminLigaRoute
   '/admin/partidos': typeof AdminPartidosRoute
+  '/admin/torneos': typeof AdminTorneosRoute
   '/equipos/$teamId': typeof EquiposTeamIdRoute
   '/admin/': typeof AdminIndexRoute
   '/arbitro/': typeof ArbitroIndexRoute
@@ -142,7 +156,9 @@ export interface FileRoutesByTo {
   '/admin/arbitros': typeof AdminArbitrosRoute
   '/admin/equipos': typeof AdminEquiposRoute
   '/admin/jugadores': typeof AdminJugadoresRoute
+  '/admin/liga': typeof AdminLigaRoute
   '/admin/partidos': typeof AdminPartidosRoute
+  '/admin/torneos': typeof AdminTorneosRoute
   '/equipos/$teamId': typeof EquiposTeamIdRoute
   '/admin': typeof AdminIndexRoute
   '/arbitro': typeof ArbitroIndexRoute
@@ -162,7 +178,9 @@ export interface FileRoutesById {
   '/admin/arbitros': typeof AdminArbitrosRoute
   '/admin/equipos': typeof AdminEquiposRoute
   '/admin/jugadores': typeof AdminJugadoresRoute
+  '/admin/liga': typeof AdminLigaRoute
   '/admin/partidos': typeof AdminPartidosRoute
+  '/admin/torneos': typeof AdminTorneosRoute
   '/equipos/$teamId': typeof EquiposTeamIdRoute
   '/admin/': typeof AdminIndexRoute
   '/arbitro/': typeof ArbitroIndexRoute
@@ -183,7 +201,9 @@ export interface FileRouteTypes {
     | '/admin/arbitros'
     | '/admin/equipos'
     | '/admin/jugadores'
+    | '/admin/liga'
     | '/admin/partidos'
+    | '/admin/torneos'
     | '/equipos/$teamId'
     | '/admin/'
     | '/arbitro/'
@@ -200,7 +220,9 @@ export interface FileRouteTypes {
     | '/admin/arbitros'
     | '/admin/equipos'
     | '/admin/jugadores'
+    | '/admin/liga'
     | '/admin/partidos'
+    | '/admin/torneos'
     | '/equipos/$teamId'
     | '/admin'
     | '/arbitro'
@@ -219,7 +241,9 @@ export interface FileRouteTypes {
     | '/admin/arbitros'
     | '/admin/equipos'
     | '/admin/jugadores'
+    | '/admin/liga'
     | '/admin/partidos'
+    | '/admin/torneos'
     | '/equipos/$teamId'
     | '/admin/'
     | '/arbitro/'
@@ -326,11 +350,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminJugadoresRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/liga': {
+      id: '/admin/liga'
+      path: '/liga'
+      fullPath: '/admin/liga'
+      preLoaderRoute: typeof AdminLigaRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/partidos': {
       id: '/admin/partidos'
       path: '/partidos'
       fullPath: '/admin/partidos'
       preLoaderRoute: typeof AdminPartidosRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/torneos': {
+      id: '/admin/torneos'
+      path: '/torneos'
+      fullPath: '/admin/torneos'
+      preLoaderRoute: typeof AdminTorneosRouteImport
       parentRoute: typeof AdminRoute
     }
     '/arbitro/': {
@@ -368,7 +406,9 @@ interface AdminRouteChildren {
   AdminArbitrosRoute: typeof AdminArbitrosRoute
   AdminEquiposRoute: typeof AdminEquiposRoute
   AdminJugadoresRoute: typeof AdminJugadoresRoute
+  AdminLigaRoute: typeof AdminLigaRoute
   AdminPartidosRoute: typeof AdminPartidosRoute
+  AdminTorneosRoute: typeof AdminTorneosRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
@@ -376,7 +416,9 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminArbitrosRoute: AdminArbitrosRoute,
   AdminEquiposRoute: AdminEquiposRoute,
   AdminJugadoresRoute: AdminJugadoresRoute,
+  AdminLigaRoute: AdminLigaRoute,
   AdminPartidosRoute: AdminPartidosRoute,
+  AdminTorneosRoute: AdminTorneosRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 

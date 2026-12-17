@@ -7,21 +7,26 @@ import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { playersQuery } from "@/lib/public-queries";
+import { playersQuery, resolvePublicLeagueSlug } from "@/lib/public-queries";
+import { publicSearchSchema, withLeagueSearch } from "@/lib/public-search";
 
 export const Route = createFileRoute("/jugadores")({
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
   head: () => ({
     meta: [
-      { title: "Jugadores · Liga Municipal de Básquetbol Camargo" },
-      { name: "description", content: "Jugadores activos de la Liga Municipal de Básquetbol Camargo y el equipo en el que juegan." },
-      { property: "og:title", content: "Jugadores · Liga Camargo" },
+      { title: "Jugadores · Liga de Básquetbol" },
+      { name: "description", content: "Jugadores activos de la liga y el equipo en el que juegan." },
+      { property: "og:title", content: "Jugadores · Liga de Básquetbol" },
       { property: "og:description", content: "Consulta los jugadores activos de cada equipo." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: async ({ context: { queryClient } }) => {
-    await queryClient.ensureQueryData(playersQuery);
+  loader: async ({ context: { queryClient }, location }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
+    await queryClient.ensureQueryData(playersQuery(leagueSlug));
+    return { leagueSlug };
   },
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
   notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
@@ -29,7 +34,9 @@ export const Route = createFileRoute("/jugadores")({
 });
 
 function PlayersPage() {
-  const { data: players } = useSuspenseQuery(playersQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const leagueSearch = withLeagueSearch(leagueSlug);
+  const { data: players } = useSuspenseQuery(playersQuery(leagueSlug));
   const teams = [...new Map(players.filter((p) => p.team).map((p) => [p.team!.id, p.team!])).values()].sort((a, b) =>
     a.name.localeCompare(b.name, "es"),
   );
@@ -40,7 +47,7 @@ function PlayersPage() {
 
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Jugadores" description="Jugadores activos y el equipo al que pertenecen." />
+      <PageHero eyebrow="Temporada" title="Jugadores" description="Jugadores activos y el equipo al que pertenecen." />
       <div className="mx-auto max-w-5xl px-4 py-10 md:px-6">
         {players.length === 0 ? (
           <EmptyState title="No hay jugadores activos" />
@@ -75,6 +82,7 @@ function PlayersPage() {
                           <Link
                             to="/equipos/$teamId"
                             params={{ teamId: p.team.id }}
+                            search={leagueSearch}
                             className="flex items-center gap-2 hover:text-orange"
                           >
                             <TeamBadge team={p.team} size="sm" /> {p.team.name}

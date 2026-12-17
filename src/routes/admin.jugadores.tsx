@@ -30,12 +30,12 @@ import { teamShort } from "@/lib/public-data";
 export const Route = createFileRoute("/admin/jugadores")({
   head: () => ({
     meta: [
-      { title: "Jugadores · Administración Liga Camargo" },
+      { title: "Jugadores · Administración" },
       {
         name: "description",
         content: "Registro de jugadores por equipo con sus estadísticas de temporada.",
       },
-      { property: "og:title", content: "Jugadores · Administración Liga Camargo" },
+      { property: "og:title", content: "Jugadores · Administración" },
       { property: "og:description", content: "Gestión de jugadores inscritos." },
     ],
   }),

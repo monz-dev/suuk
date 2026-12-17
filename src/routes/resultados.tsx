@@ -7,21 +7,26 @@ import { GameCard } from "@/components/site/GameCard";
 import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
 import { formatLongDate } from "@/lib/public-data";
-import { matchesQuery } from "@/lib/public-queries";
+import { matchesQuery, resolvePublicLeagueSlug } from "@/lib/public-queries";
+import { publicSearchSchema } from "@/lib/public-search";
 
 export const Route = createFileRoute("/resultados")({
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
   head: () => ({
     meta: [
-      { title: "Resultados · Liga Municipal de Básquetbol Camargo" },
-      { name: "description", content: "Marcadores finales de cada jornada de la Liga Municipal de Básquetbol Camargo." },
-      { property: "og:title", content: "Resultados · Liga Camargo" },
+      { title: "Resultados · Liga de Básquetbol" },
+      { name: "description", content: "Marcadores finales de cada jornada de la liga." },
+      { property: "og:title", content: "Resultados · Liga de Básquetbol" },
       { property: "og:description", content: "Consulta los marcadores de todos los partidos jugados en la temporada." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: async ({ context: { queryClient } }) => {
-    await queryClient.ensureQueryData(matchesQuery);
+  loader: async ({ context: { queryClient }, location }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
+    await queryClient.ensureQueryData(matchesQuery(leagueSlug));
+    return { leagueSlug };
   },
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
   notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
@@ -29,7 +34,8 @@ export const Route = createFileRoute("/resultados")({
 });
 
 function ResultsPage() {
-  const { data: matches } = useSuspenseQuery(matchesQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const { data: matches } = useSuspenseQuery(matchesQuery(leagueSlug));
   const finished = matches.filter((g) => g.status === "final");
   // Agrupa por jornada cuando existe; si el partido no tiene jornada, por fecha.
   const keyOf = (g: (typeof finished)[number]) => (g.round !== null ? `j${g.round}` : `d${g.date}`);
@@ -40,7 +46,7 @@ function ResultsPage() {
 
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Resultados" description="Marcadores de todos los partidos terminados." />
+      <PageHero eyebrow="Temporada" title="Resultados" description="Marcadores de todos los partidos terminados." />
       <div className="mx-auto max-w-7xl px-4 py-10 md:px-6">
         {finished.length === 0 ? (
           <EmptyState title="Aún no hay partidos terminados">Los marcadores aparecerán aquí cuando el árbitro cierre cada partido.</EmptyState>

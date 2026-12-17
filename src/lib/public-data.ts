@@ -6,6 +6,14 @@
 
 export type PublicStatus = "programado" | "en_vivo" | "final";
 
+export interface PublicLeague {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string | null;
+  city: string | null;
+}
+
 export interface PublicTeam {
   id: string;
   name: string;

@@ -13,7 +13,19 @@ export function BallMark({ className }: { className?: string }) {
   );
 }
 
-export function LeagueLogo({ className, light = true }: { className?: string; light?: boolean }) {
+export function LeagueLogo({
+  className,
+  light = true,
+  name,
+  tagline,
+}: {
+  className?: string;
+  light?: boolean;
+  name?: string | null;
+  tagline?: string | null;
+}) {
+  const title = name?.trim() || "Liga de Básquetbol";
+  const subtitle = tagline?.trim() || "Básquetbol Municipal";
   return (
     <span className={cn("flex items-center gap-2.5", className)}>
       <BallMark className="size-9 shrink-0" />
@@ -24,10 +36,10 @@ export function LeagueLogo({ className, light = true }: { className?: string; li
             light ? "text-navy-foreground" : "text-navy",
           )}
         >
-          Liga Camargo
+          {title}
         </span>
         <span className="font-display text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-orange">
-          Básquetbol Municipal
+          {subtitle}
         </span>
       </span>
     </span>

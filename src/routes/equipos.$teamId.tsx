@@ -8,52 +8,73 @@ import { SectionHeading } from "@/components/site/SectionHeading";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { teamRecord } from "@/lib/public-data";
-import { matchesQuery, playersQuery, playerStatsQuery, teamsQuery } from "@/lib/public-queries";
+import {
+  matchesQuery,
+  playersQuery,
+  playerStatsQuery,
+  resolvePublicLeagueSlug,
+  teamsQuery,
+} from "@/lib/public-queries";
+import { publicSearchSchema, withLeagueSearch } from "@/lib/public-search";
 
 export const Route = createFileRoute("/equipos/$teamId")({
-  loader: async ({ params, context: { queryClient } }) => {
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
+  loader: async ({ params, location, context: { queryClient } }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
     const [teams] = await Promise.all([
-      queryClient.ensureQueryData(teamsQuery),
-      queryClient.ensureQueryData(playersQuery),
-      queryClient.ensureQueryData(matchesQuery),
-      queryClient.ensureQueryData(playerStatsQuery),
+      queryClient.ensureQueryData(teamsQuery(leagueSlug)),
+      queryClient.ensureQueryData(playersQuery(leagueSlug)),
+      queryClient.ensureQueryData(matchesQuery(leagueSlug)),
+      queryClient.ensureQueryData(playerStatsQuery(leagueSlug)),
     ]);
     const team = teams.find((t) => t.id === params.teamId);
     if (!team) throw notFound();
-    return { teamName: team.name };
+    return { teamName: team.name, leagueSlug };
   },
   head: ({ loaderData }) => ({
     meta: loaderData
       ? [
-          { title: `${loaderData.teamName} · Liga Municipal de Básquetbol Camargo` },
-          { name: "description", content: `Plantilla, récord y partidos de ${loaderData.teamName} en la Liga Camargo.` },
-          { property: "og:title", content: `${loaderData.teamName} · Liga Camargo` },
+          { title: `${loaderData.teamName} · Liga de Básquetbol` },
+          { name: "description", content: `Plantilla, récord y partidos de ${loaderData.teamName} en la liga.` },
+          { property: "og:title", content: `${loaderData.teamName} · Liga de Básquetbol` },
           { property: "og:description", content: `Plantilla, récord y partidos de ${loaderData.teamName}.` },
           { property: "og:type", content: "website" },
           { name: "twitter:card", content: "summary_large_image" },
         ]
-      : [{ title: "Equipo no disponible · Liga Camargo" }, { name: "robots", content: "noindex" }],
+      : [{ title: "Equipo no disponible · Liga de Básquetbol" }, { name: "robots", content: "noindex" }],
   }),
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
-  notFoundComponent: () => (
+  notFoundComponent: TeamNotFound,
+  component: TeamPage,
+});
+
+function TeamNotFound() {
+  const { liga } = Route.useSearch();
+  return (
     <PublicShell>
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <h1 className="text-4xl font-extrabold uppercase text-navy">Equipo no encontrado</h1>
-        <Link to="/equipos" className="mt-6 inline-block font-semibold text-orange hover:underline">
+        <Link
+          to="/equipos"
+          search={withLeagueSearch(liga)}
+          className="mt-6 inline-block font-semibold text-orange hover:underline"
+        >
           Ver todos los equipos
         </Link>
       </div>
     </PublicShell>
-  ),
-  component: TeamPage,
-});
+  );
+}
 
 function TeamPage() {
   const { teamId } = Route.useParams();
-  const { data: teams } = useSuspenseQuery(teamsQuery);
-  const { data: players } = useSuspenseQuery(playersQuery);
-  const { data: matches } = useSuspenseQuery(matchesQuery);
-  const { data: stats } = useSuspenseQuery(playerStatsQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const leagueSearch = withLeagueSearch(leagueSlug);
+  const { data: teams } = useSuspenseQuery(teamsQuery(leagueSlug));
+  const { data: players } = useSuspenseQuery(playersQuery(leagueSlug));
+  const { data: matches } = useSuspenseQuery(matchesQuery(leagueSlug));
+  const { data: stats } = useSuspenseQuery(playerStatsQuery(leagueSlug));
   const team = teams.find((t) => t.id === teamId)!;
   const roster = players.filter((p) => p.team?.id === team.id).sort((a, b) => a.number - b.number);
   const rec = teamRecord(team.id, matches);
@@ -73,7 +94,11 @@ function TeamPage() {
     <PublicShell>
       <section className="court-lines bg-gradient-navy text-navy-foreground">
         <div className="mx-auto max-w-7xl px-4 py-10 md:px-6 md:py-14">
-          <Link to="/equipos" className="inline-flex items-center gap-1.5 text-sm text-navy-foreground/70 hover:text-orange">
+          <Link
+            to="/equipos"
+            search={leagueSearch}
+            className="inline-flex items-center gap-1.5 text-sm text-navy-foreground/70 hover:text-orange"
+          >
             <ArrowLeft className="size-4" /> Equipos
           </Link>
           <div className="mt-6 flex flex-col gap-6 md:flex-row md:items-center">

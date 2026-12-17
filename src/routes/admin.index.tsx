@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Loader2, Shield, Trophy, Users } from "lucide-react";
+import { Building2, CalendarDays, Loader2, Shield, Trophy, Users } from "lucide-react";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
 import { MatchStatusBadge } from "@/components/admin/MatchStatusBadge";
 import { TeamBadge } from "@/components/site/TeamBadge";
@@ -13,12 +13,12 @@ import { formatDate } from "@/lib/public-data";
 export const Route = createFileRoute("/admin/")({
   head: () => ({
     meta: [
-      { title: "Resumen · Administración Liga Camargo" },
+      { title: "Resumen · Administración" },
       {
         name: "description",
         content: "Resumen general de la temporada para el comité de la liga.",
       },
-      { property: "og:title", content: "Resumen · Administración Liga Camargo" },
+      { property: "og:title", content: "Resumen · Administración" },
       { property: "og:description", content: "Indicadores de la temporada." },
     ],
   }),
@@ -26,13 +26,42 @@ export const Route = createFileRoute("/admin/")({
 });
 
 function AdminDashboard() {
-  const { accessToken } = useAuth();
+  const { accessToken, profile } = useAuth();
+  const hasLeague = Boolean(profile?.leagueId);
 
   const dashboard = useQuery({
     queryKey: ["admin", "dashboard"],
     queryFn: () => adminGetDashboard({ data: { accessToken: accessToken! } }),
-    enabled: Boolean(accessToken),
+    enabled: Boolean(accessToken) && hasLeague,
   });
+
+  if (!hasLeague) {
+    return (
+      <>
+        <AdminPageHeader
+          title="Resumen"
+          description="Configura tu liga para comenzar a administrar la temporada."
+        />
+        <div className="rounded-xl border bg-card p-6 shadow-card md:p-10">
+          <span className="flex size-12 items-center justify-center rounded-full bg-orange/15 text-orange">
+            <Building2 className="size-6" />
+          </span>
+          <h2 className="mt-4 font-display text-2xl font-bold uppercase text-navy">
+            Aún no tienes una liga configurada
+          </h2>
+          <p className="mt-2 max-w-lg text-sm text-muted-foreground">
+            Crea tu liga para empezar a dar de alta equipos, jugadores, árbitros, torneos y
+            partidos. Tu liga tendrá su propia página pública con su identificador.
+          </p>
+          <Button variant="orange" className="mt-5" asChild>
+            <Link to="/admin/liga">
+              <Building2 /> Configurar mi liga
+            </Link>
+          </Button>
+        </div>
+      </>
+    );
+  }
 
   const data = dashboard.data;
   const kpis = [
@@ -46,7 +75,11 @@ function AdminDashboard() {
     <>
       <AdminPageHeader
         title="Resumen"
-        description="Estado general de la temporada."
+        description={
+          profile?.league?.name
+            ? `Estado general de ${profile.league.name}.`
+            : "Estado general de la temporada."
+        }
         actions={
           <Button variant="orange" asChild>
             <Link to="/admin/partidos">
@@ -172,7 +205,7 @@ function AdminDashboard() {
       </div>
 
       <Panel className="mt-6" title="Accesos rápidos">
-        <div className="grid gap-3 p-5 sm:grid-cols-3">
+        <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Button variant="outline" asChild>
             <Link to="/admin/arbitros">
               <Users /> Árbitros
@@ -186,6 +219,11 @@ function AdminDashboard() {
           <Button variant="outline" asChild>
             <Link to="/admin/jugadores">
               <Users /> Jugadores
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/admin/torneos">
+              <Trophy /> Torneos
             </Link>
           </Button>
         </div>

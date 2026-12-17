@@ -1,16 +1,23 @@
 import { createServerFn } from "@tanstack/react-start";
 import type {
   AdminDashboard,
+  AdminLeague,
   AdminMatch,
   AdminPlayer,
   AdminReferee,
   AdminTeam,
+  AdminTournament,
+  AdminTournamentTeam,
   AssignRefereeInput,
   CreateMatchInput,
   CreatePlayerInput,
   CreateRefereeInput,
   CreateTeamInput,
+  CreateTournamentInput,
+  SaveLeagueInput,
+  SetTournamentTeamInput,
   UpdateMatchInput,
+  UpdateTournamentInput,
 } from "./admin-types";
 
 interface TokenInput {
@@ -136,4 +143,90 @@ export const adminGetDashboard = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<AdminDashboard> => {
     const { getDashboard } = await import("./admin.server");
     return getDashboard(data.accessToken);
+  });
+
+export const adminGetMyLeague = createServerFn({ method: "POST" })
+  .inputValidator(validateToken)
+  .handler(async ({ data }): Promise<AdminLeague | null> => {
+    const { getMyLeagueForAdmin } = await import("./admin.server");
+    return getMyLeagueForAdmin(data.accessToken);
+  });
+
+export const adminSaveLeague = createServerFn({ method: "POST" })
+  .inputValidator((data: SaveLeagueInput & TokenInput) => {
+    withToken(data);
+    if (!data.name?.trim()) throw new Error("El nombre de la liga es obligatorio.");
+    if (!data.slug?.trim()) throw new Error("El identificador de la liga es obligatorio.");
+    return data;
+  })
+  .handler(async ({ data }): Promise<AdminLeague> => {
+    const { saveLeagueForAdmin } = await import("./admin.server");
+    return saveLeagueForAdmin(data.accessToken, data);
+  });
+
+export const adminListTournaments = createServerFn({ method: "POST" })
+  .inputValidator(validateToken)
+  .handler(async ({ data }): Promise<AdminTournament[]> => {
+    const { listTournamentsForAdmin } = await import("./admin.server");
+    return listTournamentsForAdmin(data.accessToken);
+  });
+
+export const adminCreateTournament = createServerFn({ method: "POST" })
+  .inputValidator((data: CreateTournamentInput & TokenInput) => {
+    withToken(data);
+    if (!data.name?.trim()) throw new Error("El nombre del torneo es obligatorio.");
+    return data;
+  })
+  .handler(async ({ data }): Promise<AdminTournament> => {
+    const { createTournamentForAdmin } = await import("./admin.server");
+    return createTournamentForAdmin(data.accessToken, data);
+  });
+
+export const adminUpdateTournament = createServerFn({ method: "POST" })
+  .inputValidator((data: UpdateTournamentInput & TokenInput) => {
+    withToken(data);
+    if (!data.tournamentId) throw new Error("Torneo no válido.");
+    if (data.name !== undefined && !data.name.trim()) {
+      throw new Error("El nombre del torneo es obligatorio.");
+    }
+    return data;
+  })
+  .handler(async ({ data }): Promise<AdminTournament> => {
+    const { updateTournamentForAdmin } = await import("./admin.server");
+    return updateTournamentForAdmin(data.accessToken, data);
+  });
+
+export const adminDeleteTournament = createServerFn({ method: "POST" })
+  .inputValidator((data: { accessToken: string; tournamentId: string }) => {
+    withToken(data);
+    if (!data.tournamentId) throw new Error("Torneo no válido.");
+    return data;
+  })
+  .handler(async ({ data }): Promise<void> => {
+    const { deleteTournamentForAdmin } = await import("./admin.server");
+    return deleteTournamentForAdmin(data.accessToken, data.tournamentId);
+  });
+
+export const adminListTournamentTeams = createServerFn({ method: "POST" })
+  .inputValidator((data: { accessToken: string; tournamentId: string }) => {
+    withToken(data);
+    if (!data.tournamentId) throw new Error("Torneo no válido.");
+    return data;
+  })
+  .handler(async ({ data }): Promise<AdminTournamentTeam[]> => {
+    const { listTournamentTeamsForAdmin } = await import("./admin.server");
+    return listTournamentTeamsForAdmin(data.accessToken, data.tournamentId);
+  });
+
+export const adminSetTournamentTeam = createServerFn({ method: "POST" })
+  .inputValidator((data: SetTournamentTeamInput & TokenInput) => {
+    withToken(data);
+    if (!data.tournamentId) throw new Error("Torneo no válido.");
+    if (!data.teamId) throw new Error("Equipo no válido.");
+    if (typeof data.registered !== "boolean") throw new Error("Acción no válida.");
+    return data;
+  })
+  .handler(async ({ data }): Promise<void> => {
+    const { setTournamentTeamForAdmin } = await import("./admin.server");
+    return setTournamentTeamForAdmin(data.accessToken, data);
   });
