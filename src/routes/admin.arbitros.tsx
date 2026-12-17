@@ -25,12 +25,12 @@ import { useAuth } from "@/lib/auth-context";
 export const Route = createFileRoute("/admin/arbitros")({
   head: () => ({
     meta: [
-      { title: "Árbitros · Administración Liga Camargo" },
+      { title: "Árbitros · Administración" },
       {
         name: "description",
         content: "Registro de árbitros y partidos asignados en la temporada.",
       },
-      { property: "og:title", content: "Árbitros · Administración Liga Camargo" },
+      { property: "og:title", content: "Árbitros · Administración" },
       { property: "og:description", content: "Gestión del cuerpo arbitral de la liga." },
     ],
   }),

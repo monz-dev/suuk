@@ -235,12 +235,13 @@ Migraciones en `supabase/migrations/` (gestionadas vía Supabase CLI o dashboard
 
 | Tabla | Descripción |
 | --- | --- |
-| `profiles` | Perfiles de usuario (roles: admin, oficial/árbitro; flag `active`) |
-| `teams` | Equipos (nombre, entrenador, logo, color de uniforme, `active`) |
-| `players` | Jugadores (nombre, dorsal, foto, `active`) |
-| `tournaments` | Torneos (puntaje por victoria/derrota) |
+| `leagues` | Ligas (una por cuenta admin: `owner_id`, `name`, `short_name`, `slug`, `city`, `active`) |
+| `profiles` | Perfiles de usuario (roles: admin, oficial/árbitro; flag `active`, `league_id`) |
+| `teams` | Equipos (nombre, entrenador, logo, color de uniforme, `active`, `league_id`) |
+| `players` | Jugadores (nombre, dorsal, foto, `active`, `league_id`) |
+| `tournaments` | Torneos (puntaje por victoria/derrota, `league_id`) |
 | `tournament_teams` | Inscripción equipo ↔ torneo |
-| `matches` | Partidos (jornada, fecha, hora, cancha, estado, marcador, equipos) |
+| `matches` | Partidos (jornada, fecha, hora, cancha, estado, marcador, equipos, `league_id`) |
 | `match_events` | Eventos en vivo (puntos, faltas personales/técnicas, `is_void`) |
 | `match_event_corrections` | Correcciones de eventos |
 | `match_player_participation` | Participación de jugadores por partido |
@@ -355,6 +356,11 @@ permanente, independiente del lanzamiento.
 - **Rutas públicas** leen datos reales solo vía `src/lib/public-data.functions.ts`
   (llave publicable + RLS de visitante) y `src/lib/public-queries.ts`.
 - **`league-data.ts`** (datos de muestra) queda reservado a `/admin` y `/arbitro`.
+- **Multi-liga**: cada admin posee una liga (`leagues.owner_id`); el panel admin
+  (`requireAdminLeague` en `src/lib/auth.server.ts`) filtra y valida todo por
+  `league_id`. El sitio público selecciona la liga con `?liga=<slug>` (ver
+  `src/lib/public-search.ts`, `resolvePublicLeagueSlug` y el selector de
+  `PublicShell`). Un admin sin liga se incorpora desde `/admin/liga` ("Mi liga").
 - **`/arbitro`** tiene layout propio, separado de `/admin` y del shell público,
   para reglas de acceso futuras.
 - No editar archivos autogenerados: `src/routeTree.gen.ts`,

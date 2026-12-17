@@ -6,25 +6,30 @@ import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { teamRecord } from "@/lib/public-data";
-import { matchesQuery, playersQuery, teamsQuery } from "@/lib/public-queries";
+import { matchesQuery, playersQuery, resolvePublicLeagueSlug, teamsQuery } from "@/lib/public-queries";
+import { publicSearchSchema, withLeagueSearch } from "@/lib/public-search";
 
 export const Route = createFileRoute("/equipos/")({
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
   head: () => ({
     meta: [
-      { title: "Equipos · Liga Municipal de Básquetbol Camargo" },
-      { name: "description", content: "Conoce a los equipos, entrenadores y plantillas de la Liga Municipal de Básquetbol Camargo." },
-      { property: "og:title", content: "Equipos · Liga Camargo" },
+      { title: "Equipos · Liga de Básquetbol" },
+      { name: "description", content: "Conoce a los equipos, entrenadores y plantillas de la liga." },
+      { property: "og:title", content: "Equipos · Liga de Básquetbol" },
       { property: "og:description", content: "Equipos, entrenadores y plantillas de la temporada." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: async ({ context: { queryClient } }) => {
+  loader: async ({ context: { queryClient }, location }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
     await Promise.all([
-      queryClient.ensureQueryData(teamsQuery),
-      queryClient.ensureQueryData(playersQuery),
-      queryClient.ensureQueryData(matchesQuery),
+      queryClient.ensureQueryData(teamsQuery(leagueSlug)),
+      queryClient.ensureQueryData(playersQuery(leagueSlug)),
+      queryClient.ensureQueryData(matchesQuery(leagueSlug)),
     ]);
+    return { leagueSlug };
   },
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
   notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
@@ -32,13 +37,15 @@ export const Route = createFileRoute("/equipos/")({
 });
 
 function TeamsPage() {
-  const { data: teams } = useSuspenseQuery(teamsQuery);
-  const { data: players } = useSuspenseQuery(playersQuery);
-  const { data: matches } = useSuspenseQuery(matchesQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const leagueSearch = withLeagueSearch(leagueSlug);
+  const { data: teams } = useSuspenseQuery(teamsQuery(leagueSlug));
+  const { data: players } = useSuspenseQuery(playersQuery(leagueSlug));
+  const { data: matches } = useSuspenseQuery(matchesQuery(leagueSlug));
 
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Equipos" description="Los clubes que compiten por el campeonato municipal." />
+      <PageHero eyebrow="Temporada" title="Equipos" description="Los clubes que compiten por el campeonato." />
       <div className="mx-auto max-w-7xl px-4 py-10 md:px-6">
         {teams.length === 0 ? (
           <EmptyState title="No hay equipos activos" />
@@ -52,6 +59,7 @@ function TeamsPage() {
                   key={team.id}
                   to="/equipos/$teamId"
                   params={{ teamId: team.id }}
+                  search={leagueSearch}
                   className="group overflow-hidden rounded-xl border bg-card shadow-card transition-all hover:-translate-y-1 hover:border-orange"
                 >
                   <div className="court-lines flex items-center justify-between bg-gradient-navy p-5">

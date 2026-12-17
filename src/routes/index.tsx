@@ -9,46 +9,69 @@ import { StandingsTable } from "@/components/site/StandingsTable";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PublicQueryError } from "@/components/site/EmptyState";
-import { LEAGUE } from "@/lib/league-data";
 import { leaders, standingsFor, statsFor, tournamentOptions, type PublicMatch } from "@/lib/public-data";
-import { matchesQuery, playersQuery, playerStatsQuery, standingsQuery, teamsQuery, tournamentsQuery } from "@/lib/public-queries";
+import {
+  leaguesQuery,
+  matchesQuery,
+  playersQuery,
+  playerStatsQuery,
+  resolvePublicLeagueSlug,
+  standingsQuery,
+  teamsQuery,
+  tournamentsQuery,
+} from "@/lib/public-queries";
+import { publicSearchSchema, withLeagueSearch } from "@/lib/public-search";
 import { teamOrUnknown } from "@/components/site/GameCard";
 
 export const Route = createFileRoute("/")({
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
   head: () => ({
     meta: [
-      { title: "Liga Municipal de Básquetbol Camargo · Inicio" },
+      { title: "Inicio · Liga de Básquetbol" },
       {
         name: "description",
-        content: "Sigue en vivo los partidos, resultados, tabla de posiciones y líderes de la Liga Municipal de Básquetbol Camargo.",
+        content:
+          "Sigue en vivo los partidos, resultados, tabla de posiciones y líderes de la liga.",
       },
-      { property: "og:title", content: "Liga Municipal de Básquetbol Camargo" },
+      { property: "og:title", content: "Liga de Básquetbol" },
       {
         property: "og:description",
-        content: "Partidos, resultados, tabla de posiciones y líderes de la liga de Camargo, Chihuahua.",
+        content: "Partidos, resultados, tabla de posiciones y líderes de la liga.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context: { queryClient } }) =>
-    Promise.all(
-      [teamsQuery, playersQuery, matchesQuery, standingsQuery, playerStatsQuery, tournamentsQuery].map((q) =>
-        queryClient.ensureQueryData(q as typeof teamsQuery),
-      ),
-    ).then(() => undefined),
+  loader: async ({ context: { queryClient }, location }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
+    await Promise.all([
+      queryClient.ensureQueryData(teamsQuery(leagueSlug)),
+      queryClient.ensureQueryData(playersQuery(leagueSlug)),
+      queryClient.ensureQueryData(matchesQuery(leagueSlug)),
+      queryClient.ensureQueryData(standingsQuery(leagueSlug)),
+      queryClient.ensureQueryData(playerStatsQuery(leagueSlug)),
+      queryClient.ensureQueryData(tournamentsQuery(leagueSlug)),
+    ]);
+    return { leagueSlug };
+  },
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
   notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
   component: Index,
 });
 
 function Index() {
-  const { data: teams } = useSuspenseQuery(teamsQuery);
-  const { data: players } = useSuspenseQuery(playersQuery);
-  const { data: matches } = useSuspenseQuery(matchesQuery);
-  const { data: standings } = useSuspenseQuery(standingsQuery);
-  const { data: stats } = useSuspenseQuery(playerStatsQuery);
-  const { data: tournaments } = useSuspenseQuery(tournamentsQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const { data: leagues } = useSuspenseQuery(leaguesQuery());
+  const { data: teams } = useSuspenseQuery(teamsQuery(leagueSlug));
+  const { data: players } = useSuspenseQuery(playersQuery(leagueSlug));
+  const { data: matches } = useSuspenseQuery(matchesQuery(leagueSlug));
+  const { data: standings } = useSuspenseQuery(standingsQuery(leagueSlug));
+  const { data: stats } = useSuspenseQuery(playerStatsQuery(leagueSlug));
+  const { data: tournaments } = useSuspenseQuery(tournamentsQuery(leagueSlug));
+
+  const activeLeague = leagues.find((league) => league.slug === leagueSlug) ?? null;
+  const leagueSearch = withLeagueSearch(leagueSlug);
 
   const live = matches.find((g) => g.status === "en_vivo");
   const latest = matches.filter((g) => g.status === "final").slice(-4).reverse();
@@ -73,20 +96,24 @@ function Index() {
         <div className="absolute inset-0 bg-hero-fade" />
         <div className="relative mx-auto max-w-7xl px-4 py-20 md:px-6 md:py-32">
           <p className="font-display text-sm font-semibold uppercase tracking-[0.3em] text-orange">
-            {LEAGUE.season} · {LEAGUE.city}
+            {activeLeague?.city ?? "Temporada"}
           </p>
           <h1 className="mt-3 max-w-2xl text-5xl font-extrabold uppercase leading-[0.9] sm:text-6xl md:text-7xl lg:text-8xl">
-            Liga Municipal de <span className="text-orange">Básquetbol</span> Camargo
+            {activeLeague?.name ?? "Liga de Básquetbol"}
           </h1>
           <p className="mt-6 max-w-lg text-lg text-navy-foreground/80">
             Resultados, calendario y estadísticas de todos los equipos, actualizados jornada a jornada.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button variant="orange" size="xl" asChild>
-              <Link to="/resultados">Ver resultados</Link>
+              <Link to="/resultados" search={leagueSearch}>
+                Ver resultados
+              </Link>
             </Button>
             <Button variant="onNavy" size="xl" asChild>
-              <Link to="/calendario">Calendario</Link>
+              <Link to="/calendario" search={leagueSearch}>
+                Calendario
+              </Link>
             </Button>
           </div>
 
@@ -120,6 +147,7 @@ function Index() {
             <Link
               key={to}
               to={to}
+              search={leagueSearch}
               className="group flex items-center justify-between rounded-xl border bg-card p-5 shadow-card transition-colors hover:border-orange"
             >
               <span className="flex items-center gap-3">
@@ -138,7 +166,7 @@ function Index() {
           <SectionHeading
             eyebrow="Última jornada"
             title="Resultados recientes"
-            action={<MoreLink to="/resultados" label="Todos" />}
+            action={<MoreLink to="/resultados" label="Todos" search={leagueSearch} />}
           />
           {latest.length ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -168,7 +196,7 @@ function Index() {
             <SectionHeading
               eyebrow="Puntos por juego"
               title="Líderes"
-              action={<MoreLink to="/estadisticas" label="Estadísticas" />}
+              action={<MoreLink to="/estadisticas" label="Estadísticas" search={leagueSearch} />}
             />
             {scorers.length === 0 && <EmptyState title="Sin estadísticas todavía" />}
             <ol className={scorers.length ? "overflow-hidden rounded-xl border bg-card shadow-card" : "hidden"}>
@@ -205,7 +233,7 @@ function Index() {
           <SectionHeading
             eyebrow="No te los pierdas"
             title="Próximos partidos"
-            action={<MoreLink to="/calendario" label="Calendario" />}
+            action={<MoreLink to="/calendario" label="Calendario" search={leagueSearch} />}
           />
           {upcoming.length ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -222,9 +250,17 @@ function Index() {
   );
 }
 
-function MoreLink({ to, label }: { to: "/resultados" | "/estadisticas" | "/calendario"; label: string }) {
+function MoreLink({
+  to,
+  label,
+  search,
+}: {
+  to: "/resultados" | "/estadisticas" | "/calendario";
+  label: string;
+  search: ReturnType<typeof withLeagueSearch>;
+}) {
   return (
-    <Link to={to} className="flex shrink-0 items-center gap-1 font-display text-sm font-semibold uppercase tracking-wider text-orange hover:underline">
+    <Link to={to} search={search} className="flex shrink-0 items-center gap-1 font-display text-sm font-semibold uppercase tracking-wider text-orange hover:underline">
       {label} <ChevronRight className="size-4" />
     </Link>
   );

@@ -1,4 +1,72 @@
 /** Tipos compartidos por las operaciones del panel de administración. */
+import type { Json } from "@/integrations/supabase/types";
+
+export interface AdminLeague {
+  id: string;
+  ownerId: string;
+  name: string;
+  shortName: string | null;
+  slug: string;
+  city: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface SaveLeagueInput {
+  name: string;
+  shortName?: string | null;
+  slug: string;
+  city?: string | null;
+}
+
+export interface AdminTournament {
+  id: string;
+  name: string;
+  format: string;
+  status: string;
+  pointsWin: number;
+  pointsLoss: number;
+  startDate: string | null;
+  endDate: string | null;
+  rules: Json;
+}
+
+export interface CreateTournamentInput {
+  name: string;
+  format?: string;
+  status?: string;
+  pointsWin?: number;
+  pointsLoss?: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  rules?: Json | null;
+}
+
+export interface UpdateTournamentInput {
+  tournamentId: string;
+  name?: string;
+  format?: string;
+  status?: string;
+  pointsWin?: number;
+  pointsLoss?: number;
+  startDate?: string | null;
+  endDate?: string | null;
+  rules?: Json | null;
+}
+
+export interface AdminTournamentTeam {
+  teamId: string;
+  name: string;
+  uniformColor: string | null;
+  active: boolean;
+  registeredAt: string;
+}
+
+export interface SetTournamentTeamInput {
+  tournamentId: string;
+  teamId: string;
+  registered: boolean;
+}
 
 export interface AdminReferee {
   id: string;
@@ -45,6 +113,8 @@ export interface AdminMatch {
   away: AdminMatchTeam | null;
   refereeId: string | null;
   refereeName: string | null;
+  tournamentId: string | null;
+  tournamentName: string | null;
 }
 
 export interface AdminDashboard {
@@ -90,6 +160,7 @@ export interface UpdateMatchInput {
   date: string;
   time: string;
   court: string;
+  tournamentId?: string | null;
 }
 
 export interface AssignRefereeInput {

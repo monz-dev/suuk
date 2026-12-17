@@ -23,9 +23,9 @@ import { useAuth } from "@/lib/auth-context";
 export const Route = createFileRoute("/admin/equipos")({
   head: () => ({
     meta: [
-      { title: "Equipos · Administración Liga Camargo" },
+      { title: "Equipos · Administración" },
       { name: "description", content: "Registro y edición de los equipos de la liga." },
-      { property: "og:title", content: "Equipos · Administración Liga Camargo" },
+      { property: "og:title", content: "Equipos · Administración" },
       { property: "og:description", content: "Gestión de equipos inscritos." },
     ],
   }),

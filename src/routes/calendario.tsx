@@ -7,21 +7,26 @@ import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { formatLongDate } from "@/lib/public-data";
-import { matchesQuery } from "@/lib/public-queries";
+import { matchesQuery, resolvePublicLeagueSlug } from "@/lib/public-queries";
+import { publicSearchSchema } from "@/lib/public-search";
 
 export const Route = createFileRoute("/calendario")({
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
   head: () => ({
     meta: [
-      { title: "Calendario · Liga Municipal de Básquetbol Camargo" },
+      { title: "Calendario · Liga de Básquetbol" },
       { name: "description", content: "Fechas, horarios y sedes de todos los partidos de la temporada." },
-      { property: "og:title", content: "Calendario · Liga Camargo" },
+      { property: "og:title", content: "Calendario · Liga de Básquetbol" },
       { property: "og:description", content: "Consulta cuándo y dónde juega tu equipo." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: async ({ context: { queryClient } }) => {
-    await queryClient.ensureQueryData(matchesQuery);
+  loader: async ({ context: { queryClient }, location }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
+    await queryClient.ensureQueryData(matchesQuery(leagueSlug));
+    return { leagueSlug };
   },
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
   notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
@@ -29,12 +34,13 @@ export const Route = createFileRoute("/calendario")({
 });
 
 function CalendarPage() {
-  const { data: matches } = useSuspenseQuery(matchesQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const { data: matches } = useSuspenseQuery(matchesQuery(leagueSlug));
   const scheduled = matches.filter((g) => g.status === "programado");
   const dates = [...new Set(scheduled.map((g) => g.date))].sort();
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Calendario" description="Fechas, horarios y sedes de los próximos partidos." />
+      <PageHero eyebrow="Temporada" title="Calendario" description="Fechas, horarios y sedes de los próximos partidos." />
       <div className="mx-auto max-w-5xl space-y-10 px-4 py-10 md:px-6">
         {dates.length === 0 && <EmptyState title="No hay partidos programados" />}
         {dates.map((date) => {

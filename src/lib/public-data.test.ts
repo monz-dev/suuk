@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { leaders, mapStatus, teamRecord, type PlayerStatRow, type PublicMatch } from "./public-data";
+import { QueryClient } from "@tanstack/react-query";
+import { leaders, mapStatus, teamRecord, type PlayerStatRow, type PublicLeague, type PublicMatch } from "./public-data";
+import {
+  leaguesQuery,
+  matchesQuery,
+  playersQuery,
+  playerStatsQuery,
+  resolvePublicLeagueSlug,
+  standingsQuery,
+  teamsQuery,
+  tournamentsQuery,
+} from "./public-queries";
 
 const team = (id: string) => ({ id, name: id, coach: null, logoUrl: null, uniformColor: null, short: id, hue: 0 });
 const match = (over: Partial<PublicMatch>): PublicMatch => ({
@@ -40,5 +51,47 @@ describe("public data rules", () => {
     });
     const top = leaders([row("x", 4, 40), row("y", 1, 15)], "totalPoints");
     expect(top.map((l) => l.row.playerId)).toEqual(["y", "x"]);
+  });
+});
+
+const leagues: PublicLeague[] = [
+  { id: "l1", slug: "camargo", name: "Liga Camargo", shortName: "Liga Camargo", city: "Camargo" },
+  { id: "l2", slug: "delicias", name: "Liga Delicias", shortName: null, city: null },
+];
+
+function clientWithLeagues(data: PublicLeague[] = leagues) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(leaguesQuery().queryKey, data);
+  return queryClient;
+}
+
+describe("public league scoping", () => {
+  it("includes the league slug in every scoped query key", () => {
+    expect(teamsQuery("camargo").queryKey).toEqual(["public", "teams", "camargo"]);
+    expect(playersQuery("camargo").queryKey).toEqual(["public", "players", "camargo"]);
+    expect(matchesQuery("camargo").queryKey).toEqual(["public", "matches", "camargo"]);
+    expect(playerStatsQuery("camargo").queryKey).toEqual(["public", "player-stats", "camargo"]);
+    expect(standingsQuery("camargo").queryKey).toEqual(["public", "standings", "camargo"]);
+    expect(tournamentsQuery("camargo").queryKey).toEqual(["public", "tournaments", "camargo"]);
+    expect(teamsQuery().queryKey).toEqual(["public", "teams", ""]);
+    expect(teamsQuery.queryKey).toEqual(["public", "teams", ""]);
+    expect(leaguesQuery().queryKey).toEqual(["public", "leagues"]);
+  });
+
+  it("prefers a valid liga search param over the first league", async () => {
+    const queryClient = clientWithLeagues();
+    await expect(resolvePublicLeagueSlug(queryClient, "?liga=delicias")).resolves.toBe("delicias");
+    await expect(resolvePublicLeagueSlug(queryClient, "liga=camargo&foo=1")).resolves.toBe("camargo");
+  });
+
+  it("falls back to the first league for missing or unknown slugs", async () => {
+    const queryClient = clientWithLeagues();
+    await expect(resolvePublicLeagueSlug(queryClient, "")).resolves.toBe("camargo");
+    await expect(resolvePublicLeagueSlug(queryClient, "?liga=desconocida")).resolves.toBe("camargo");
+  });
+
+  it("returns undefined when no leagues exist", async () => {
+    const queryClient = clientWithLeagues([]);
+    await expect(resolvePublicLeagueSlug(queryClient, "?liga=camargo")).resolves.toBeUndefined();
   });
 });

@@ -6,6 +6,8 @@ const profile = (over: Partial<AuthProfile>): AuthProfile => ({
   full_name: "Persona",
   role: "official",
   active: true,
+  leagueId: null,
+  league: null,
   ...over,
 });
 

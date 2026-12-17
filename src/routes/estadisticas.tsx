@@ -16,28 +16,40 @@ import {
   tournamentOptions,
   type PublicStatKey,
 } from "@/lib/public-data";
-import { playersQuery, playerStatsQuery, standingsQuery, teamsQuery, tournamentsQuery } from "@/lib/public-queries";
+import {
+  playersQuery,
+  playerStatsQuery,
+  resolvePublicLeagueSlug,
+  standingsQuery,
+  teamsQuery,
+  tournamentsQuery,
+} from "@/lib/public-queries";
+import { publicSearchSchema } from "@/lib/public-search";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/estadisticas")({
+  validateSearch: publicSearchSchema,
+  loaderDeps: ({ search: { liga } }) => ({ liga }),
   head: () => ({
     meta: [
-      { title: "Estadísticas · Liga Municipal de Básquetbol Camargo" },
+      { title: "Estadísticas · Liga de Básquetbol" },
       { name: "description", content: "Líderes en puntos, triples, dobles, tiros libres y faltas, además de la tabla general." },
-      { property: "og:title", content: "Estadísticas · Liga Camargo" },
+      { property: "og:title", content: "Estadísticas · Liga de Básquetbol" },
       { property: "og:description", content: "Líderes individuales y tabla general de la temporada." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: async ({ context: { queryClient } }) => {
+  loader: async ({ context: { queryClient }, location }) => {
+    const leagueSlug = await resolvePublicLeagueSlug(queryClient, location.searchStr);
     await Promise.all([
-      queryClient.ensureQueryData(playerStatsQuery),
-      queryClient.ensureQueryData(standingsQuery),
-      queryClient.ensureQueryData(teamsQuery),
-      queryClient.ensureQueryData(playersQuery),
-      queryClient.ensureQueryData(tournamentsQuery),
+      queryClient.ensureQueryData(playerStatsQuery(leagueSlug)),
+      queryClient.ensureQueryData(standingsQuery(leagueSlug)),
+      queryClient.ensureQueryData(teamsQuery(leagueSlug)),
+      queryClient.ensureQueryData(playersQuery(leagueSlug)),
+      queryClient.ensureQueryData(tournamentsQuery(leagueSlug)),
     ]);
+    return { leagueSlug };
   },
   errorComponent: ({ error }) => <PublicQueryError error={error} />,
   notFoundComponent: () => <PublicQueryError error="Página no encontrada" />,
@@ -47,11 +59,12 @@ export const Route = createFileRoute("/estadisticas")({
 const statKeys = Object.keys(publicStatLabels) as PublicStatKey[];
 
 function StatsPage() {
-  const { data: stats } = useSuspenseQuery(playerStatsQuery);
-  const { data: standings } = useSuspenseQuery(standingsQuery);
-  const { data: teams } = useSuspenseQuery(teamsQuery);
-  const { data: players } = useSuspenseQuery(playersQuery);
-  const { data: tournaments } = useSuspenseQuery(tournamentsQuery);
+  const { leagueSlug } = Route.useLoaderData();
+  const { data: stats } = useSuspenseQuery(playerStatsQuery(leagueSlug));
+  const { data: standings } = useSuspenseQuery(standingsQuery(leagueSlug));
+  const { data: teams } = useSuspenseQuery(teamsQuery(leagueSlug));
+  const { data: players } = useSuspenseQuery(playersQuery(leagueSlug));
+  const { data: tournaments } = useSuspenseQuery(tournamentsQuery(leagueSlug));
 
   const options = tournamentOptions(standings, stats);
   const [picked, setPicked] = useState<string | undefined>(undefined);
@@ -68,7 +81,7 @@ function StatsPage() {
 
   return (
     <PublicShell>
-      <PageHero eyebrow="Temporada 2026" title="Estadísticas" description="Líderes individuales por juego y tabla general de la liga." />
+      <PageHero eyebrow="Temporada" title="Estadísticas" description="Líderes individuales por juego y tabla general de la liga." />
       <div className="mx-auto max-w-7xl space-y-16 px-4 py-10 md:px-6">
         {options.length > 1 && (
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0">

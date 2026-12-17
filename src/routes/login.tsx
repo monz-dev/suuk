@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, LockKeyhole, Mail } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { LeagueLogo } from "@/components/site/LeagueLogo";
@@ -12,11 +12,10 @@ import { FullPageLoader } from "@/components/auth/RequireRole";
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Iniciar sesión · Liga Camargo" },
+      { title: "Iniciar sesión · Liga de Básquetbol" },
       {
         name: "description",
-        content:
-          "Acceso para administradores y árbitros de la Liga Municipal de Básquetbol Camargo.",
+        content: "Acceso para administradores y árbitros de la liga.",
       },
       { name: "robots", content: "noindex, nofollow" },
     ],
@@ -27,6 +26,8 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const { role, loading, signIn, signOut } = useAuth();
   const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { liga?: string };
+  const liga = typeof search["liga"] === "string" ? search["liga"] : undefined;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +63,11 @@ function LoginPage() {
     <div className="flex min-h-screen flex-col bg-muted/50">
       <header className="bg-gradient-navy text-navy-foreground shadow-card">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-8">
-          <Link to="/" aria-label="Volver al inicio">
+          <Link to="/" search={liga ? { liga } : {}} aria-label="Volver al inicio">
             <LeagueLogo />
           </Link>
           <Button variant="onNavy" size="sm" asChild>
-            <Link to="/">
+            <Link to="/" search={liga ? { liga } : {}}>
               <ArrowLeft /> Sitio público
             </Link>
           </Button>
