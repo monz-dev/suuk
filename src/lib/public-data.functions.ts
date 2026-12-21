@@ -110,6 +110,7 @@ export const getPublicPlayers = createServerFn({ method: "GET" })
       )
       .eq("league_id", leagueId)
       .eq("active", true)
+      .eq("friendly_only", false)
       .order("full_name");
     if (error) fail("los jugadores (players)", error);
     return players.map((p) => ({
@@ -134,6 +135,7 @@ export const getPublicMatches = createServerFn({ method: "GET" })
          away:teams!matches_away_team_id_fkey(${scopedTeamCols})`,
       )
       .eq("league_id", leagueId)
+      .eq("is_friendly", false)
       .order("match_date")
       .order("start_time");
     if (error) fail("los partidos (matches)", error);

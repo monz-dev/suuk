@@ -193,7 +193,16 @@ function AdminPlayers() {
                   <TableCell className="scoreboard text-lg text-navy">
                     {player.jerseyNumber}
                   </TableCell>
-                  <TableCell className="font-semibold text-navy">{player.fullName}</TableCell>
+                  <TableCell className="font-semibold text-navy">
+                    <div className="flex items-center gap-2">
+                      <span>{player.fullName}</span>
+                      {player.friendlyOnly && (
+                        <Badge variant="muted" className="text-[10px] uppercase">
+                          Solo amistosos
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell className="hidden text-muted-foreground md:table-cell">
                     {player.teamName ?? "Sin equipo"}
                   </TableCell>

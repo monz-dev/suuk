@@ -370,6 +370,7 @@ export type Database = {
           home_score: number
           home_team_id: string
           id: string
+          is_friendly: boolean
           league_id: string | null
           match_date: string
           round_number: number | null
@@ -387,6 +388,7 @@ export type Database = {
           home_score?: number
           home_team_id: string
           id?: string
+          is_friendly?: boolean
           league_id?: string | null
           match_date: string
           round_number?: number | null
@@ -404,6 +406,7 @@ export type Database = {
           home_score?: number
           home_team_id?: string
           id?: string
+          is_friendly?: boolean
           league_id?: string | null
           match_date?: string
           round_number?: number | null
@@ -551,6 +554,7 @@ export type Database = {
           active: boolean
           birth_date: string | null
           created_at: string
+          friendly_only: boolean
           full_name: string
           id: string
           jersey_number: number
@@ -562,6 +566,7 @@ export type Database = {
           active?: boolean
           birth_date?: string | null
           created_at?: string
+          friendly_only?: boolean
           full_name: string
           id?: string
           jersey_number: number
@@ -573,6 +578,7 @@ export type Database = {
           active?: boolean
           birth_date?: string | null
           created_at?: string
+          friendly_only?: boolean
           full_name?: string
           id?: string
           jersey_number?: number
@@ -772,6 +778,40 @@ export type Database = {
       }
     }
     Views: {
+      friendly_player_statistics_by_team: {
+        Row: {
+          free_throws: number | null
+          games_lost: number | null
+          games_played: number | null
+          games_won: number | null
+          league_id: string | null
+          personal_fouls: number | null
+          player_id: string | null
+          player_name: string | null
+          team_id: string | null
+          team_name: string | null
+          technical_fouls: number | null
+          three_pointers: number | null
+          total_points: number | null
+          two_pointers: number | null
+        }
+        Relationships: []
+      }
+      friendly_team_statistics: {
+        Row: {
+          games_lost: number | null
+          games_played: number | null
+          games_won: number | null
+          league_id: string | null
+          point_difference: number | null
+          points_against: number | null
+          points_for: number | null
+          team_id: string | null
+          team_name: string | null
+          technical_fouls: number | null
+        }
+        Relationships: []
+      }
       player_statistics_by_team: {
         Row: {
           free_throws: number | null

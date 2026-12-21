@@ -4,6 +4,7 @@ import { Loader2, Pencil, UserCheck, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AdminFormDialog } from "@/components/admin/AdminFormDialog";
+import { FriendlyMatchDialog } from "@/components/admin/FriendlyMatchDialog";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
 import { MatchStatusBadge } from "@/components/admin/MatchStatusBadge";
 import { FilterChip } from "@/components/site/FilterChip";
@@ -19,6 +20,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -32,7 +34,9 @@ import {
   adminAssignReferee,
   adminCancelMatch,
   adminCreateMatch,
+  adminGetFriendlyStats,
   adminListMatches,
+  adminListPlayers,
   adminListReferees,
   adminListTeams,
   adminListTournaments,
@@ -99,6 +103,18 @@ function AdminGames() {
     enabled: Boolean(accessToken),
   });
 
+  const players = useQuery({
+    queryKey: ["admin", "players"],
+    queryFn: () => adminListPlayers({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
+  const friendlyStats = useQuery({
+    queryKey: ["admin", "friendly-stats"],
+    queryFn: () => adminGetFriendlyStats({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
   const teamRows = (teams.data ?? []).filter((team) => team.active);
   const refereeRows = (referees.data ?? []).filter((referee) => referee.active);
   const tournamentRows = tournaments.data ?? [];
@@ -115,7 +131,20 @@ function AdminGames() {
     ...tournamentRows.map((tournament) => ({ value: tournament.id, label: tournament.name })),
   ];
 
-  const refreshMatches = () => queryClient.invalidateQueries({ queryKey: ["admin", "matches"] });
+  const refreshMatches = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "matches"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "friendly-stats"] }),
+    ]);
+  };
+
+  const refreshTeams = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["admin", "teams"] });
+  };
+
+  const refreshPlayers = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["admin", "players"] });
+  };
 
   const cancel = async (match: AdminMatch) => {
     try {
@@ -133,73 +162,86 @@ function AdminGames() {
         title="Partidos"
         description="Calendario, sedes, árbitros y marcadores."
         actions={
-          <AdminFormDialog
-            triggerLabel="Nuevo partido"
-            title="Programar partido"
-            description="Define equipos, fecha, horario, torneo y árbitro."
-            submitLabel="Programar"
-            initial={{ tournamentId: NO_TOURNAMENT }}
-            fields={[
-              {
-                name: "homeTeamId",
-                label: "Equipo local",
-                type: "select",
-                options: teamOptions,
-                half: true,
-                required: true,
-              },
-              {
-                name: "awayTeamId",
-                label: "Equipo visitante",
-                type: "select",
-                options: teamOptions,
-                half: true,
-                required: true,
-              },
-              { name: "date", label: "Fecha", type: "date", half: true, required: true },
-              { name: "time", label: "Hora", type: "time", half: true, required: true },
-              {
-                name: "court",
-                label: "Sede",
-                type: "text",
-                placeholder: "Gimnasio Municipal",
-                required: true,
-              },
-              {
-                name: "tournamentId",
-                label: "Torneo",
-                type: "select",
-                options: tournamentOptions,
-              },
-              { name: "round", label: "Jornada", type: "number", placeholder: "1", half: true },
-              {
-                name: "refereeId",
-                label: "Árbitro",
-                type: "select",
-                options: refereeOptions,
-                half: true,
-              },
-            ]}
-            onSubmit={async (values) => {
-              const round = values.round ? Number(values.round) : null;
-              await adminCreateMatch({
-                data: {
-                  accessToken: accessToken!,
-                  homeTeamId: values.homeTeamId,
-                  awayTeamId: values.awayTeamId,
-                  date: values.date,
-                  time: values.time,
-                  court: values.court,
-                              tournamentId: tournamentIdFromValue(values["tournamentId"]),
-                  round,
-                  refereeId:
-                    values.refereeId && values.refereeId !== NO_REFEREE ? values.refereeId : null,
+          <>
+            <AdminFormDialog
+              triggerLabel="Nuevo partido"
+              title="Programar partido"
+              description="Define equipos, fecha, horario, torneo y árbitro."
+              submitLabel="Programar"
+              initial={{ tournamentId: NO_TOURNAMENT }}
+              fields={[
+                {
+                  name: "homeTeamId",
+                  label: "Equipo local",
+                  type: "select",
+                  options: teamOptions,
+                  half: true,
+                  required: true,
                 },
-              });
-              await refreshMatches();
-              toast.success("Partido programado");
-            }}
-          />
+                {
+                  name: "awayTeamId",
+                  label: "Equipo visitante",
+                  type: "select",
+                  options: teamOptions,
+                  half: true,
+                  required: true,
+                },
+                { name: "date", label: "Fecha", type: "date", half: true, required: true },
+                { name: "time", label: "Hora", type: "time", half: true, required: true },
+                {
+                  name: "court",
+                  label: "Sede",
+                  type: "text",
+                  placeholder: "Gimnasio Municipal",
+                  required: true,
+                },
+                {
+                  name: "tournamentId",
+                  label: "Torneo",
+                  type: "select",
+                  options: tournamentOptions,
+                },
+                { name: "round", label: "Jornada", type: "number", placeholder: "1", half: true },
+                {
+                  name: "refereeId",
+                  label: "Árbitro",
+                  type: "select",
+                  options: refereeOptions,
+                  half: true,
+                },
+              ]}
+              onSubmit={async (values) => {
+                const round = values.round ? Number(values.round) : null;
+                await adminCreateMatch({
+                  data: {
+                    accessToken: accessToken!,
+                    homeTeamId: values.homeTeamId,
+                    awayTeamId: values.awayTeamId,
+                    date: values.date,
+                    time: values.time,
+                    court: values.court,
+                    tournamentId: tournamentIdFromValue(values["tournamentId"]),
+                    round,
+                    refereeId:
+                      values.refereeId && values.refereeId !== NO_REFEREE ? values.refereeId : null,
+                  },
+                });
+                await refreshMatches();
+                toast.success("Partido programado");
+              }}
+            />
+            <FriendlyMatchDialog
+              accessToken={accessToken!}
+              teams={teams.data ?? []}
+              players={players.data ?? []}
+              onTeamsChanged={refreshTeams}
+              onPlayersChanged={refreshPlayers}
+              onCreated={async () => {
+                await refreshMatches();
+                toast.success("Partido amistoso programado");
+              }}
+            />
+          </>
         }
       />
       <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
@@ -264,7 +306,11 @@ function AdminGames() {
                     {match.refereeName ?? "Sin asignar"}
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
-                    {match.tournamentName ?? "—"}
+                    {match.isFriendly ? (
+                      <Badge variant="orange">Amistoso</Badge>
+                    ) : (
+                      (match.tournamentName ?? "—")
+                    )}
                   </TableCell>
                   <TableCell className="scoreboard text-center text-lg text-navy">
                     {match.status === "finished" ? `${match.homeScore}-${match.awayScore}` : "–"}
@@ -299,12 +345,16 @@ function AdminGames() {
                           },
                           { name: "time", label: "Hora", type: "time", half: true, required: true },
                           { name: "court", label: "Sede", type: "text", required: true },
-                          {
-                            name: "tournamentId",
-                            label: "Torneo",
-                            type: "select",
-                            options: tournamentOptions,
-                          },
+                          ...(match.isFriendly
+                            ? []
+                            : [
+                                {
+                                  name: "tournamentId",
+                                  label: "Torneo",
+                                  type: "select" as const,
+                                  options: tournamentOptions,
+                                },
+                              ]),
                         ]}
                         onSubmit={async (values) => {
                           await adminUpdateMatchSchedule({
@@ -314,7 +364,9 @@ function AdminGames() {
                               date: values.date,
                               time: values.time,
                               court: values.court,
-                  tournamentId: tournamentIdFromValue(values["tournamentId"]),
+                              tournamentId: match.isFriendly
+                                ? null
+                                : tournamentIdFromValue(values["tournamentId"]),
                             },
                           });
                           await refreshMatches();
@@ -389,6 +441,121 @@ function AdminGames() {
               )}
             </TableBody>
           </Table>
+        )}
+      </Panel>
+      <Panel title="Estadísticas de amistosos" className="mt-6">
+        {friendlyStats.isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" /> Cargando estadísticas...
+          </div>
+        ) : friendlyStats.isError ? (
+          <p className="p-6 text-sm text-destructive">
+            {friendlyStats.error instanceof Error
+              ? friendlyStats.error.message
+              : "No se pudieron cargar las estadísticas de amistosos."}
+          </p>
+        ) : !friendlyStats.data ||
+          (friendlyStats.data.teams.length === 0 && friendlyStats.data.players.length === 0) ? (
+          <p className="p-6 text-sm text-muted-foreground">
+            Aún no hay estadísticas de partidos amistosos finalizados.
+          </p>
+        ) : (
+          <div className="space-y-6 p-4">
+            {friendlyStats.data.teams.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-sm font-bold uppercase text-navy">Equipos</h3>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Equipo</TableHead>
+                      <TableHead className="text-center">JJ</TableHead>
+                      <TableHead className="text-center">G</TableHead>
+                      <TableHead className="text-center">P</TableHead>
+                      <TableHead className="text-center">PF</TableHead>
+                      <TableHead className="text-center">PC</TableHead>
+                      <TableHead className="text-center">DIF</TableHead>
+                      <TableHead className="text-center">FT</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {friendlyStats.data.teams.map((team) => (
+                      <TableRow key={team.teamId}>
+                        <TableCell className="font-semibold text-navy">{team.teamName}</TableCell>
+                        <TableCell className="scoreboard text-center">{team.gamesPlayed}</TableCell>
+                        <TableCell className="scoreboard text-center">{team.gamesWon}</TableCell>
+                        <TableCell className="scoreboard text-center">{team.gamesLost}</TableCell>
+                        <TableCell className="scoreboard text-center">{team.pointsFor}</TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {team.pointsAgainst}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {team.pointDifference}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {team.technicalFouls}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            {friendlyStats.data.players.length > 0 && (
+              <div>
+                <h3 className="mb-2 text-sm font-bold uppercase text-navy">Jugadores</h3>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Jugador</TableHead>
+                      <TableHead>Equipo</TableHead>
+                      <TableHead className="text-center">JJ</TableHead>
+                      <TableHead className="text-center">G</TableHead>
+                      <TableHead className="text-center">P</TableHead>
+                      <TableHead className="text-center">PTS</TableHead>
+                      <TableHead className="text-center">3PT</TableHead>
+                      <TableHead className="text-center">2PT</TableHead>
+                      <TableHead className="text-center">TL</TableHead>
+                      <TableHead className="text-center">FP</TableHead>
+                      <TableHead className="text-center">FT</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {friendlyStats.data.players.map((player) => (
+                      <TableRow key={`${player.playerId}-${player.teamId}`}>
+                        <TableCell className="font-semibold text-navy">
+                          {player.playerName}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{player.teamName}</TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.gamesPlayed}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">{player.gamesWon}</TableCell>
+                        <TableCell className="scoreboard text-center">{player.gamesLost}</TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.totalPoints}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.threePointers}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.twoPointers}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.freeThrows}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.personalFouls}
+                        </TableCell>
+                        <TableCell className="scoreboard text-center">
+                          {player.technicalFouls}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
         )}
       </Panel>
     </>

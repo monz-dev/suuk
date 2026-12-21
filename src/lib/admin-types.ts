@@ -91,6 +91,7 @@ export interface AdminPlayer {
   teamId: string | null;
   teamName: string | null;
   active: boolean;
+  friendlyOnly: boolean;
 }
 
 export interface AdminMatchTeam {
@@ -115,6 +116,7 @@ export interface AdminMatch {
   refereeName: string | null;
   tournamentId: string | null;
   tournamentName: string | null;
+  isFriendly: boolean;
 }
 
 export interface AdminDashboard {
@@ -142,6 +144,7 @@ export interface CreatePlayerInput {
   jerseyNumber: number;
   teamId: string;
   birthDate?: string;
+  friendlyOnly?: boolean;
 }
 
 export interface CreateMatchInput {
@@ -166,4 +169,47 @@ export interface UpdateMatchInput {
 export interface AssignRefereeInput {
   matchId: string;
   refereeId: string | null;
+}
+
+export interface CreateFriendlyMatchInput {
+  homeTeamId: string;
+  awayTeamId: string;
+  date: string;
+  time: string;
+  court: string;
+  homePlayerIds: string[];
+  awayPlayerIds: string[];
+}
+
+export interface AdminFriendlyTeamStat {
+  teamId: string;
+  teamName: string;
+  gamesPlayed: number;
+  gamesWon: number;
+  gamesLost: number;
+  pointsFor: number;
+  pointsAgainst: number;
+  pointDifference: number;
+  technicalFouls: number;
+}
+
+export interface AdminFriendlyPlayerStat {
+  playerId: string;
+  playerName: string;
+  teamId: string;
+  teamName: string;
+  gamesPlayed: number;
+  gamesWon: number;
+  gamesLost: number;
+  totalPoints: number;
+  threePointers: number;
+  twoPointers: number;
+  freeThrows: number;
+  personalFouls: number;
+  technicalFouls: number;
+}
+
+export interface AdminFriendlyStats {
+  teams: AdminFriendlyTeamStat[];
+  players: AdminFriendlyPlayerStat[];
 }
