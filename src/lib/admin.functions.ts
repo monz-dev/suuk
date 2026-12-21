@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import type {
   AdminDashboard,
+  AdminFriendlyStats,
   AdminLeague,
   AdminMatch,
   AdminPlayer,
@@ -9,6 +10,7 @@ import type {
   AdminTournament,
   AdminTournamentTeam,
   AssignRefereeInput,
+  CreateFriendlyMatchInput,
   CreateMatchInput,
   CreatePlayerInput,
   CreateRefereeInput,
@@ -66,7 +68,7 @@ export const adminListTeams = createServerFn({ method: "POST" })
 
 export const adminCreateTeam = createServerFn({ method: "POST" })
   .inputValidator((data: CreateTeamInput & TokenInput) => withToken(data))
-  .handler(async ({ data }): Promise<void> => {
+  .handler(async ({ data }): Promise<AdminTeam> => {
     const { createTeam } = await import("./admin.server");
     return createTeam(data.accessToken, data);
   });
@@ -89,7 +91,7 @@ export const adminListPlayers = createServerFn({ method: "POST" })
 
 export const adminCreatePlayer = createServerFn({ method: "POST" })
   .inputValidator((data: CreatePlayerInput & TokenInput) => withToken(data))
-  .handler(async ({ data }): Promise<void> => {
+  .handler(async ({ data }): Promise<AdminPlayer> => {
     const { createPlayer } = await import("./admin.server");
     return createPlayer(data.accessToken, data);
   });
@@ -115,6 +117,20 @@ export const adminCreateMatch = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<void> => {
     const { createMatch } = await import("./admin.server");
     return createMatch(data.accessToken, data);
+  });
+
+export const adminCreateFriendlyMatch = createServerFn({ method: "POST" })
+  .inputValidator((data: CreateFriendlyMatchInput & TokenInput) => withToken(data))
+  .handler(async ({ data }): Promise<void> => {
+    const { createFriendlyMatch } = await import("./admin.server");
+    return createFriendlyMatch(data.accessToken, data);
+  });
+
+export const adminGetFriendlyStats = createServerFn({ method: "POST" })
+  .inputValidator(validateToken)
+  .handler(async ({ data }): Promise<AdminFriendlyStats> => {
+    const { getFriendlyStatsForAdmin } = await import("./admin.server");
+    return getFriendlyStatsForAdmin(data.accessToken);
   });
 
 export const adminUpdateMatchSchedule = createServerFn({ method: "POST" })

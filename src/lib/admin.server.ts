@@ -4,6 +4,9 @@ import { requireAdmin, requireAdminLeague } from "./auth.server";
 import { normalizeRole } from "./auth-shared";
 import type {
   AdminDashboard,
+  AdminFriendlyPlayerStat,
+  AdminFriendlyStats,
+  AdminFriendlyTeamStat,
   AdminLeague,
   AdminMatch,
   AdminMatchTeam,
@@ -13,6 +16,7 @@ import type {
   AdminTournament,
   AdminTournamentTeam,
   AssignRefereeInput,
+  CreateFriendlyMatchInput,
   CreateMatchInput,
   CreatePlayerInput,
   CreateRefereeInput,
@@ -40,6 +44,7 @@ interface MatchRow {
   home_score: number;
   away_score: number;
   tournament_id: string | null;
+  is_friendly: boolean;
   home: MatchTeamRow | null;
   away: MatchTeamRow | null;
   tournament: { name: string; league_id: string | null } | null;
@@ -47,7 +52,7 @@ interface MatchRow {
 }
 
 const matchSelect = `
-  id, round_number, match_date, start_time, court, status, home_score, away_score, tournament_id,
+  id, round_number, match_date, start_time, court, status, home_score, away_score, tournament_id, is_friendly,
   tournament:tournaments!matches_tournament_id_fkey(name, league_id),
   home:teams!matches_home_team_id_fkey(id, name, uniform_color, logo_url, league_id),
   away:teams!matches_away_team_id_fkey(id, name, uniform_color, logo_url, league_id),
@@ -83,6 +88,7 @@ function toMatch(row: MatchRow, leagueId: string): AdminMatch {
     refereeName: official?.profile?.full_name ?? null,
     tournamentId: row.tournament_id,
     tournamentName: tournament?.name ?? null,
+    isFriendly: row.is_friendly,
   };
 }
 
@@ -473,15 +479,29 @@ export async function listTeamsForAdmin(accessToken: string): Promise<AdminTeam[
   }));
 }
 
-export async function createTeam(accessToken: string, input: CreateTeamInput): Promise<void> {
+export async function createTeam(accessToken: string, input: CreateTeamInput): Promise<AdminTeam> {
   const { client, league } = await requireAdminLeague(accessToken);
-  const { error } = await client.from("teams").insert({
-    name: requireText(input.name, "El nombre del equipo"),
-    coach_name: input.coachName?.trim() || null,
-    uniform_color: input.uniformColor?.trim() || null,
-    league_id: league.id,
-  });
-  if (error) throw new Error(`No se pudo crear el equipo: ${error.message}`);
+  const { data, error } = await client
+    .from("teams")
+    .insert({
+      name: requireText(input.name, "El nombre del equipo"),
+      coach_name: input.coachName?.trim() || null,
+      uniform_color: input.uniformColor?.trim() || null,
+      league_id: league.id,
+    })
+    .select("id, name, coach_name, uniform_color, active")
+    .single();
+  if (error || !data) {
+    throw new Error(`No se pudo crear el equipo: ${error?.message ?? "error desconocido"}`);
+  }
+  return {
+    id: data.id,
+    name: data.name,
+    coachName: data.coach_name,
+    uniformColor: data.uniform_color,
+    active: data.active,
+    playerCount: 0,
+  };
 }
 
 export async function setTeamActive(
@@ -505,7 +525,7 @@ export async function listPlayersForAdmin(accessToken: string): Promise<AdminPla
   const { data, error } = await client
     .from("players")
     .select(
-      "id, full_name, jersey_number, team_id, active, team:teams!players_team_id_fkey(id, name, league_id)",
+      "id, full_name, jersey_number, team_id, active, friendly_only, team:teams!players_team_id_fkey(id, name, league_id)",
     )
     .eq("league_id", league.id)
     .order("full_name");
@@ -525,11 +545,15 @@ export async function listPlayersForAdmin(accessToken: string): Promise<AdminPla
       teamId: player.team_id,
       teamName: scopedTeam?.name ?? null,
       active: player.active,
+      friendlyOnly: player.friendly_only,
     };
   });
 }
 
-export async function createPlayer(accessToken: string, input: CreatePlayerInput): Promise<void> {
+export async function createPlayer(
+  accessToken: string,
+  input: CreatePlayerInput,
+): Promise<AdminPlayer> {
   const { client, league } = await requireAdminLeague(accessToken);
   const jerseyNumber = Number(input.jerseyNumber);
   if (!Number.isFinite(jerseyNumber) || jerseyNumber < 0)
@@ -537,14 +561,35 @@ export async function createPlayer(accessToken: string, input: CreatePlayerInput
   const teamId = requireText(input.teamId, "El equipo");
   await ensureTeamInLeague(client, league.id, teamId);
 
-  const { error } = await client.from("players").insert({
-    full_name: requireText(input.fullName, "El nombre del jugador"),
-    jersey_number: Math.trunc(jerseyNumber),
-    team_id: teamId,
-    birth_date: input.birthDate?.trim() || null,
-    league_id: league.id,
-  });
-  if (error) throw new Error(`No se pudo crear el jugador: ${error.message}`);
+  const fullName = requireText(input.fullName, "El nombre del jugador");
+  const friendlyOnly = input.friendlyOnly === true;
+  const { data, error } = await client
+    .from("players")
+    .insert({
+      full_name: fullName,
+      jersey_number: Math.trunc(jerseyNumber),
+      team_id: teamId,
+      birth_date: input.birthDate?.trim() || null,
+      friendly_only: friendlyOnly,
+      league_id: league.id,
+    })
+    .select("id, full_name, jersey_number, team_id, active")
+    .single();
+  if (error || !data) {
+    throw new Error(`No se pudo crear el jugador: ${error?.message ?? "error desconocido"}`);
+  }
+
+  const { data: team } = await client.from("teams").select("name").eq("id", teamId).maybeSingle();
+
+  return {
+    id: data.id,
+    fullName: data.full_name,
+    jerseyNumber: data.jersey_number,
+    teamId: data.team_id,
+    teamName: team?.name ?? null,
+    active: data.active,
+    friendlyOnly,
+  };
 }
 
 export async function setPlayerActive(
@@ -602,6 +647,7 @@ export async function createMatch(accessToken: string, input: CreateMatchInput):
       tournament_id: tournamentId,
       round_number: input.round ?? null,
       status: "scheduled",
+      is_friendly: false,
       created_by: profile.id,
       league_id: league.id,
     })
@@ -624,20 +670,121 @@ export async function createMatch(accessToken: string, input: CreateMatchInput):
   }
 }
 
+export async function createFriendlyMatch(
+  accessToken: string,
+  input: CreateFriendlyMatchInput,
+): Promise<void> {
+  const { client, profile, league } = await requireAdminLeague(accessToken);
+  const homeTeamId = requireText(input.homeTeamId, "El equipo local");
+  const awayTeamId = requireText(input.awayTeamId, "El equipo visitante");
+  if (homeTeamId === awayTeamId) {
+    throw new Error("El equipo local y el visitante deben ser diferentes.");
+  }
+  await ensureTeamInLeague(client, league.id, homeTeamId, "El equipo local");
+  await ensureTeamInLeague(client, league.id, awayTeamId, "El equipo visitante");
+
+  const date = requireText(input.date, "La fecha");
+  const time = normalizeTime(input.time);
+  const court = requireText(input.court, "La sede");
+
+  const normalizeRoster = (ids: string[]) => [
+    ...new Set((ids ?? []).map((id) => id.trim()).filter(Boolean)),
+  ];
+  const homePlayerIds = normalizeRoster(input.homePlayerIds);
+  const awayPlayerIds = normalizeRoster(input.awayPlayerIds);
+  if (!homePlayerIds.length || !awayPlayerIds.length) {
+    throw new Error("Selecciona al menos un jugador para cada equipo.");
+  }
+  const homeSet = new Set(homePlayerIds);
+  if (awayPlayerIds.some((id) => homeSet.has(id))) {
+    throw new Error("Un jugador no puede estar en ambos equipos.");
+  }
+  for (const playerId of [...homePlayerIds, ...awayPlayerIds]) {
+    await ensurePlayerInLeague(client, league.id, playerId);
+  }
+
+  const { data, error } = await client
+    .from("matches")
+    .insert({
+      home_team_id: homeTeamId,
+      away_team_id: awayTeamId,
+      match_date: date,
+      start_time: time,
+      court,
+      tournament_id: null,
+      round_number: null,
+      status: "scheduled",
+      is_friendly: true,
+      created_by: profile.id,
+      league_id: league.id,
+    })
+    .select("id")
+    .single();
+  if (error || !data) {
+    throw new Error(
+      `No se pudo programar el partido amistoso: ${error?.message ?? "error desconocido"}`,
+    );
+  }
+
+  const participation = [
+    ...homePlayerIds.map((playerId) => ({
+      match_id: data.id,
+      team_id: homeTeamId,
+      player_id: playerId,
+      registered_by: profile.id,
+    })),
+    ...awayPlayerIds.map((playerId) => ({
+      match_id: data.id,
+      team_id: awayTeamId,
+      player_id: playerId,
+      registered_by: profile.id,
+    })),
+  ];
+  const { error: participationError } = await client
+    .from("match_player_participation")
+    .insert(participation);
+  if (participationError) {
+    throw new Error(
+      `No se pudieron registrar los jugadores del amistoso: ${participationError.message}`,
+    );
+  }
+
+  const { error: officialError } = await client.from("match_officials").insert({
+    match_id: data.id,
+    user_id: profile.id,
+    assigned_by: profile.id,
+  });
+  if (officialError) {
+    throw new Error(
+      `El partido amistoso se creó, pero no se pudo habilitar tu acceso para capturarlo: ${officialError.message}`,
+    );
+  }
+}
+
 export async function updateMatchSchedule(
   accessToken: string,
   input: UpdateMatchInput,
 ): Promise<void> {
   const { client, league } = await requireAdminLeague(accessToken);
   const matchId = requireText(input.matchId, "El partido");
-  await ensureMatchInLeague(client, league.id, matchId);
+
+  const { data: match, error: matchError } = await client
+    .from("matches")
+    .select("id, is_friendly")
+    .eq("id", matchId)
+    .eq("league_id", league.id)
+    .maybeSingle();
+  if (matchError) throw new Error(`No se pudo validar el partido: ${matchError.message}`);
+  if (!match) throw new Error("El partido indicado no pertenece a tu liga.");
 
   const patch: Database["public"]["Tables"]["matches"]["Update"] = {
     match_date: requireText(input.date, "La fecha"),
     start_time: normalizeTime(input.time),
     court: requireText(input.court, "La sede"),
   };
-  if (input.tournamentId !== undefined) {
+  if (match.is_friendly) {
+    patch.tournament_id = null;
+  } else if (input.tournamentId !== undefined) {
     const tournamentId = optionalId(input.tournamentId);
     if (tournamentId) await getTournamentInLeague(client, league.id, tournamentId);
     patch.tournament_id = tournamentId;
@@ -931,4 +1078,67 @@ export async function setTournamentTeamForAdmin(
     .eq("tournament_id", tournamentId)
     .eq("team_id", teamId);
   if (error) throw new Error(`No se pudo dar de baja el equipo: ${error.message}`);
+}
+
+export async function getFriendlyStatsForAdmin(accessToken: string): Promise<AdminFriendlyStats> {
+  const { client, league } = await requireAdminLeague(accessToken);
+
+  const [{ data: teamRows, error: teamError }, { data: playerRows, error: playerError }] =
+    await Promise.all([
+      client.from("friendly_team_statistics").select("*").eq("league_id", league.id),
+      client.from("friendly_player_statistics_by_team").select("*").eq("league_id", league.id),
+    ]);
+  if (teamError) {
+    throw new Error(
+      `No se pudieron consultar las estadísticas de equipos amistosos: ${teamError.message}`,
+    );
+  }
+  if (playerError) {
+    throw new Error(
+      `No se pudieron consultar las estadísticas de jugadores amistosos: ${playerError.message}`,
+    );
+  }
+
+  const teams: AdminFriendlyTeamStat[] = (teamRows ?? [])
+    .filter((row) => Boolean(row.team_id) && Boolean(row.team_name))
+    .map((row) => ({
+      teamId: row.team_id as string,
+      teamName: row.team_name as string,
+      gamesPlayed: row.games_played ?? 0,
+      gamesWon: row.games_won ?? 0,
+      gamesLost: row.games_lost ?? 0,
+      pointsFor: row.points_for ?? 0,
+      pointsAgainst: row.points_against ?? 0,
+      pointDifference: row.point_difference ?? 0,
+      technicalFouls: row.technical_fouls ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.pointDifference - a.pointDifference ||
+        b.gamesWon - a.gamesWon ||
+        a.teamName.localeCompare(b.teamName, "es"),
+    );
+
+  const players: AdminFriendlyPlayerStat[] = (playerRows ?? [])
+    .filter((row) => Boolean(row.player_id))
+    .map((row) => ({
+      playerId: row.player_id as string,
+      playerName: row.player_name ?? "Jugador",
+      teamId: row.team_id ?? "",
+      teamName: row.team_name ?? "Sin equipo",
+      gamesPlayed: row.games_played ?? 0,
+      gamesWon: row.games_won ?? 0,
+      gamesLost: row.games_lost ?? 0,
+      totalPoints: row.total_points ?? 0,
+      threePointers: row.three_pointers ?? 0,
+      twoPointers: row.two_pointers ?? 0,
+      freeThrows: row.free_throws ?? 0,
+      personalFouls: row.personal_fouls ?? 0,
+      technicalFouls: row.technical_fouls ?? 0,
+    }))
+    .sort(
+      (a, b) => b.totalPoints - a.totalPoints || a.playerName.localeCompare(b.playerName, "es"),
+    );
+
+  return { teams, players };
 }

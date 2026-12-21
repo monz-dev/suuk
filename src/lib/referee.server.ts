@@ -20,6 +20,7 @@ interface MatchRow {
   status: string;
   home_score: number;
   away_score: number;
+  is_friendly: boolean;
   home: RefereeTeam | null;
   away: RefereeTeam | null;
 }
@@ -40,7 +41,7 @@ function toMatch(row: MatchRow): RefereeMatch {
 }
 
 const matchSelect = `
-  id, round_number, match_date, start_time, court, status, home_score, away_score,
+  id, round_number, match_date, start_time, court, status, home_score, away_score, is_friendly,
   home:teams!matches_home_team_id_fkey(id, name, uniform_color, logo_url),
   away:teams!matches_away_team_id_fkey(id, name, uniform_color, logo_url)
 `;
@@ -97,24 +98,60 @@ export async function getMatchForCapture(
   const row = match as unknown as MatchRow;
   if (!row.home || !row.away) throw new Error("El partido no tiene ambos equipos definidos.");
 
-  const { data: players, error: playersError } = await client
-    .from("players")
-    .select("id, full_name, jersey_number, team_id")
-    .in("team_id", [row.home.id, row.away.id])
-    .eq("active", true)
-    .order("jersey_number");
-  if (playersError) throw new Error(`No se pudo cargar la plantilla: ${playersError.message}`);
+  const homeTeamId = row.home.id;
+  const awayTeamId = row.away.id;
+  let roster: CapturePlayer[];
 
-  const roster: CapturePlayer[] = (players ?? [])
-    .filter((player) => Boolean(player.team_id))
-    .map((player) => ({
-      id: player.id,
-      name: player.full_name,
-      number: player.jersey_number,
-      teamId: player.team_id as string,
-    }));
+  if (row.is_friendly) {
+    const { data: participation, error: participationError } = await client
+      .from("match_player_participation")
+      .select("team_id, player_id")
+      .eq("match_id", matchId);
+    if (participationError) {
+      throw new Error(`No se pudo cargar la convocatoria: ${participationError.message}`);
+    }
+    const entries = (participation ?? []).filter(
+      (entry) => entry.team_id === homeTeamId || entry.team_id === awayTeamId,
+    );
+    const playerIds = [...new Set(entries.map((entry) => entry.player_id))];
+    if (playerIds.length === 0) {
+      roster = [];
+    } else {
+      const { data: players, error: playersError } = await client
+        .from("players")
+        .select("id, full_name, jersey_number, team_id")
+        .in("id", playerIds)
+        .order("jersey_number");
+      if (playersError) throw new Error(`No se pudo cargar la plantilla: ${playersError.message}`);
+      const teamByPlayer = new Map(entries.map((entry) => [entry.player_id, entry.team_id]));
+      roster = (players ?? []).map((player) => ({
+        id: player.id,
+        name: player.full_name,
+        number: player.jersey_number,
+        teamId: teamByPlayer.get(player.id) as string,
+      }));
+    }
+  } else {
+    const { data: players, error: playersError } = await client
+      .from("players")
+      .select("id, full_name, jersey_number, team_id")
+      .in("team_id", [homeTeamId, awayTeamId])
+      .eq("active", true)
+      .eq("friendly_only", false)
+      .order("jersey_number");
+    if (playersError) throw new Error(`No se pudo cargar la plantilla: ${playersError.message}`);
 
-  const events = await loadCaptureEvents(client, matchId, row.home.id, row.away.id);
+    roster = (players ?? [])
+      .filter((player) => Boolean(player.team_id))
+      .map((player) => ({
+        id: player.id,
+        name: player.full_name,
+        number: player.jersey_number,
+        teamId: player.team_id as string,
+      }));
+  }
+
+  const events = await loadCaptureEvents(client, matchId, homeTeamId, awayTeamId);
 
   return { match: toMatch(row), home: row.home, away: row.away, players: roster, events };
 }
@@ -127,6 +164,7 @@ interface CaptureContext {
   homeTeamId: string;
   awayTeamId: string;
   status: string;
+  isFriendly: boolean;
 }
 
 interface StoredEvent {
@@ -204,7 +242,7 @@ async function captureContext(accessToken: string, matchId: string): Promise<Cap
 
   const { data: match, error } = await client
     .from("matches")
-    .select("id, home_team_id, away_team_id, status")
+    .select("id, home_team_id, away_team_id, status, is_friendly")
     .eq("id", matchId)
     .maybeSingle();
   if (error) throw new Error(`No se pudo cargar el partido: ${error.message}`);
@@ -216,6 +254,7 @@ async function captureContext(accessToken: string, matchId: string): Promise<Cap
     homeTeamId: match.home_team_id,
     awayTeamId: match.away_team_id,
     status: match.status,
+    isFriendly: match.is_friendly,
   };
 }
 
@@ -300,7 +339,7 @@ export async function recordCaptureEvent(
     throw new Error("Identificador de jugada no válido.");
   }
 
-  const { userId, client, homeTeamId, awayTeamId, status } = await captureContext(
+  const { userId, client, homeTeamId, awayTeamId, status, isFriendly } = await captureContext(
     accessToken,
     matchId,
   );
@@ -338,12 +377,34 @@ export async function recordCaptureEvent(
   const teamId = input.side === "home" ? homeTeamId : awayTeamId;
   const { data: player, error: playerError } = await client
     .from("players")
-    .select("id, team_id")
+    .select("id, team_id, friendly_only")
     .eq("id", input.playerId)
     .maybeSingle();
   if (playerError) throw new Error(`No se pudo validar el jugador: ${playerError.message}`);
-  if (!player || player.team_id !== teamId) {
+  if (!player) {
     throw new Error("El jugador no pertenece al equipo indicado en este partido.");
+  }
+  if (isFriendly) {
+    const { data: participation, error: participationError } = await client
+      .from("match_player_participation")
+      .select("id")
+      .eq("match_id", matchId)
+      .eq("team_id", teamId)
+      .eq("player_id", player.id)
+      .maybeSingle();
+    if (participationError) {
+      throw new Error(`No se pudo validar la convocatoria: ${participationError.message}`);
+    }
+    if (!participation) {
+      throw new Error("El jugador no está inscrito en la convocatoria de este partido amistoso.");
+    }
+  } else {
+    if (player.team_id !== teamId) {
+      throw new Error("El jugador no pertenece al equipo indicado en este partido.");
+    }
+    if (player.friendly_only === true) {
+      throw new Error("Este jugador solo es elegible para partidos amistosos.");
+    }
   }
 
   const { data: inserted, error } = await client
@@ -438,7 +499,7 @@ export async function finishMatchCapture(
   accessToken: string,
   matchId: string,
 ): Promise<{ homeScore: number; awayScore: number }> {
-  const { userId, client, homeTeamId, awayTeamId, status } = await captureContext(
+  const { userId, client, homeTeamId, awayTeamId, status, isFriendly } = await captureContext(
     accessToken,
     matchId,
   );
@@ -458,53 +519,93 @@ export async function finishMatchCapture(
     throw new Error(`No se pudo leer la participación: ${registeredError.message}`);
   const already = new Set((registered ?? []).map((row) => row.player_id));
 
-  const { data: roster, error: rosterError } = await client
-    .from("players")
-    .select("id, team_id")
-    .in("team_id", [homeTeamId, awayTeamId])
-    .eq("active", true);
-  if (rosterError) throw new Error(`No se pudo leer la plantilla: ${rosterError.message}`);
+  const participation: Array<{
+    match_id: string;
+    player_id: string;
+    team_id: string;
+    registered_by: string;
+  }> = [];
 
-  // Un jugador pudo participar y luego quedar inactivo; sus eventos deben contar.
-  const { data: eventPlayers, error: eventPlayersError } = await client
-    .from("match_events")
-    .select("player_id")
-    .eq("match_id", matchId)
-    .eq("is_void", false)
-    .not("player_id", "is", null);
-  if (eventPlayersError)
-    throw new Error(`No se pudo leer la participación de jugadores: ${eventPlayersError.message}`);
+  if (isFriendly) {
+    // Friendly rosters are registered at creation; only add players who appeared
+    // in a valid event and were not already part of the participation list.
+    const { data: eventPlayers, error: eventPlayersError } = await client
+      .from("match_events")
+      .select("player_id, team_id")
+      .eq("match_id", matchId)
+      .eq("is_void", false)
+      .not("player_id", "is", null);
+    if (eventPlayersError)
+      throw new Error(
+        `No se pudo leer la participación de jugadores: ${eventPlayersError.message}`,
+      );
 
-  const eventPlayerIds = [
-    ...new Set(
-      (eventPlayers ?? []).map((row) => row.player_id).filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const extraPlayers: Array<{ id: string; team_id: string }> = [];
-  if (eventPlayerIds.length > 0) {
-    const { data: extras, error: extrasError } = await client
+    const seen = new Set<string>();
+    for (const row of eventPlayers ?? []) {
+      if (!row.player_id || seen.has(row.player_id) || already.has(row.player_id)) continue;
+      if (row.team_id !== homeTeamId && row.team_id !== awayTeamId) continue;
+      seen.add(row.player_id);
+      participation.push({
+        match_id: matchId,
+        player_id: row.player_id,
+        team_id: row.team_id,
+        registered_by: userId,
+      });
+    }
+  } else {
+    const { data: roster, error: rosterError } = await client
       .from("players")
       .select("id, team_id")
-      .in("id", eventPlayerIds);
-    if (extrasError) throw new Error(`No se pudo validar la plantilla: ${extrasError.message}`);
-    extraPlayers.push(...(extras ?? []));
-  }
+      .in("team_id", [homeTeamId, awayTeamId])
+      .eq("active", true)
+      .eq("friendly_only", false);
+    if (rosterError) throw new Error(`No se pudo leer la plantilla: ${rosterError.message}`);
 
-  const playerTeams = new Map<string, string>();
-  for (const player of [...(roster ?? []), ...extraPlayers]) {
-    if (player.team_id === homeTeamId || player.team_id === awayTeamId) {
-      playerTeams.set(player.id, player.team_id);
+    // Un jugador pudo participar y luego quedar inactivo; sus eventos deben contar.
+    const { data: eventPlayers, error: eventPlayersError } = await client
+      .from("match_events")
+      .select("player_id")
+      .eq("match_id", matchId)
+      .eq("is_void", false)
+      .not("player_id", "is", null);
+    if (eventPlayersError)
+      throw new Error(
+        `No se pudo leer la participación de jugadores: ${eventPlayersError.message}`,
+      );
+
+    const eventPlayerIds = [
+      ...new Set(
+        (eventPlayers ?? []).map((row) => row.player_id).filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const extraPlayers: Array<{ id: string; team_id: string | null }> = [];
+    if (eventPlayerIds.length > 0) {
+      const { data: extras, error: extrasError } = await client
+        .from("players")
+        .select("id, team_id")
+        .in("id", eventPlayerIds);
+      if (extrasError) throw new Error(`No se pudo validar la plantilla: ${extrasError.message}`);
+      extraPlayers.push(...(extras ?? []));
+    }
+
+    const playerTeams = new Map<string, string>();
+    for (const player of [...(roster ?? []), ...extraPlayers]) {
+      if (player.team_id === homeTeamId || player.team_id === awayTeamId) {
+        playerTeams.set(player.id, player.team_id);
+      }
+    }
+
+    for (const [playerId, teamId] of playerTeams.entries()) {
+      if (already.has(playerId)) continue;
+      participation.push({
+        match_id: matchId,
+        player_id: playerId,
+        team_id: teamId,
+        registered_by: userId,
+      });
     }
   }
 
-  const participation = [...playerTeams.entries()]
-    .filter(([playerId]) => !already.has(playerId))
-    .map(([playerId, teamId]) => ({
-      match_id: matchId,
-      player_id: playerId,
-      team_id: teamId,
-      registered_by: userId,
-    }));
   if (participation.length > 0) {
     const { error } = await client.from("match_player_participation").insert(participation);
     if (error) throw new Error(`No se pudo registrar la participación: ${error.message}`);
