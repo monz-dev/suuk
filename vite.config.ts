@@ -6,8 +6,8 @@ import tsConfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
 
 // Standard TanStack Start setup (previously provided by @lovable.dev/vite-tanstack-config).
-// Nitro builds the production server. defaultPreset "cloudflare-module" keeps the previous
-// default; override it with NITRO_PRESET or set `preset` for your host when you deploy.
+// Nitro builds the production server for Vercel (Build Output API in .vercel/output).
+// Override the target host with NITRO_PRESET when needed.
 export default defineConfig(({ command, mode }) => {
   const isDevBuild = command === "build" && mode === "development";
 
@@ -24,7 +24,7 @@ export default defineConfig(({ command, mode }) => {
   ];
 
   if (command === "build") {
-    plugins.push(nitro({ defaultPreset: "cloudflare-module" }));
+    plugins.push(nitro({ defaultPreset: "vercel" }));
   }
 
   plugins.push(viteReact());

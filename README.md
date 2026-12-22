@@ -41,7 +41,7 @@ bun run dev
 ## Variables de entorno
 
 Las server functions leen la configuración de Supabase desde `process.env`. En local, crea un
-`.env.local` (ignorado por git) con:
+`.env.local` (ignorado por git) usando `.env.example` como plantilla, con:
 
 ```sh
 SUPABASE_URL=...
@@ -100,18 +100,31 @@ WHERE id = (SELECT id FROM auth.users WHERE email = 'tu-correo@ejemplo.com');
 | `bun run test`       | Tests (Vitest)              |
 | `bun run test:watch` | Tests en modo watch         |
 
-## Build y despliegue
+## Build y despliegue (Vercel)
+
+El proyecto usa TanStack Start + Nitro con el preset `vercel`. El build genera la salida de
+Vercel en `.vercel/output` (Build Output API) y las funciones usan Node.js 24 (`engines.node`
+en `package.json`):
 
 ```sh
 bun run build
 ```
 
-Genera un build SSR de Nitro en `.output/` (carpeta ignorada por git). El preset por defecto es
-`cloudflare-module`; para otro host, define `NITRO_PRESET` (por ejemplo `vercel` o `netlify`) o
-ajusta el `preset` en `vite.config.ts`.
+Para desplegar desde GitHub:
 
-El despliegue se configura en el hosting elegido (Cloudflare, Vercel o Netlify) con auto-deploy en
-cada push a `main`. Las variables de entorno se cargan en el panel del host, nunca en el repo.
+1. Sube los cambios a `main` en `monz-dev/suuk`.
+2. En Vercel, importa el repositorio `monz-dev/suuk`. Vercel detecta **TanStack Start** como
+   framework; deja el build command automático (`bun run build`) y usa `bun install` por el
+   `bun.lock`.
+3. En **Settings → Environment Variables**, agrega para **Production** y **Preview**:
+   `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SERVICE_ROLE_KEY` (esta última es
+   secreta y solo la usan las server functions).
+4. Despliega. Cada push a `main` actualiza producción y cada pull request genera un preview.
+5. Si hay migraciones nuevas, aplícalas en Supabase con la CLI o el SQL Editor.
+
+No subas `.env` ni secretos al repo: Vercel inyecta las variables en runtime. Para otro host,
+define `NITRO_PRESET` (por ejemplo `cloudflare-module` o `netlify`) o ajusta `defaultPreset`
+en `vite.config.ts`.
 
 ## Índice en buscadores (pre-lanzamiento)
 
