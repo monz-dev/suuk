@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () => {
@@ -13,6 +14,11 @@ export const getRouter = () => {
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
   });
+
+  // Dehydrates the server QueryClient into the HTML and hydrates it on the client,
+  // so components using useSuspenseQuery render during hydration instead of
+  // suspending to an empty fallback (blank page) and refetching everything.
+  setupRouterSsrQueryIntegration({ router, queryClient });
 
   return router;
 };
