@@ -63,15 +63,17 @@ function CalendarPage() {
                       <span className="flex items-center gap-2 font-display text-lg font-bold text-navy">
                         <Clock className="size-4 text-orange" /> {g.time} h
                       </span>
-                      <div className="flex items-center gap-3">
-                        <span className="flex min-w-0 flex-1 items-center justify-end gap-2 text-right font-semibold text-navy">
-                          <span className="truncate">{home.name}</span> <TeamBadge team={home} size="sm" />
+                      <div className="grid gap-2 md:flex md:items-center md:gap-3">
+                        <span className="flex min-w-0 items-center gap-2 font-semibold text-navy md:flex-1 md:justify-end">
+                          <TeamBadge team={home} size="sm" className="md:order-last" />
+                          <span className="min-w-0 break-words md:truncate">{home.name}</span>
                         </span>
-                        <span className="scoreboard w-20 text-center text-xl text-navy">
-                          <span className="text-sm text-muted-foreground">VS</span>
+                        <span className="scoreboard text-xs uppercase tracking-wider text-muted-foreground md:w-20 md:text-center md:text-xl md:tracking-normal md:text-navy">
+                          <span className="md:text-sm md:text-muted-foreground">VS</span>
                         </span>
-                        <span className="flex min-w-0 flex-1 items-center gap-2 font-semibold text-navy">
-                          <TeamBadge team={away} size="sm" /> <span className="truncate">{away.name}</span>
+                        <span className="flex min-w-0 items-center gap-2 font-semibold text-navy md:flex-1">
+                          <TeamBadge team={away} size="sm" />
+                          <span className="min-w-0 break-words md:truncate">{away.name}</span>
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-3 md:justify-end">
