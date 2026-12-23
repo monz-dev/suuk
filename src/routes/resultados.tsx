@@ -41,8 +41,18 @@ function ResultsPage() {
   // Agrupa por jornada cuando existe; si el partido no tiene jornada, por fecha.
   const keyOf = (g: (typeof finished)[number]) => (g.round !== null ? `j${g.round}` : `d${g.date}`);
   const groups = [...new Map(finished.map((g) => [keyOf(g), g])).entries()]
-    .map(([key, g]) => ({ key, label: g.round !== null ? `Jornada ${g.round}` : formatLongDate(g.date), date: g.date }))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .map(([key, g]) => ({
+      key,
+      label: g.round !== null ? `Jornada ${g.round}` : formatLongDate(g.date),
+      date: g.date,
+      round: g.round,
+    }))
+    .sort((a, b) => {
+      if (a.round !== null && b.round !== null) return b.round - a.round;
+      if (a.round !== null) return -1;
+      if (b.round !== null) return 1;
+      return b.date.localeCompare(a.date);
+    });
   const [selected, setSelected] = useState<string>("all");
   const [selectedGame, setSelectedGame] = useState<PublicMatch | null>(null);
 
