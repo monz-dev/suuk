@@ -1,8 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { CalendarDays, ChartColumn, ChevronRight, Trophy, Users } from "lucide-react";
 import heroImg from "@/assets/hero-basket.jpg";
 import { GameCard, StatusBadge } from "@/components/site/GameCard";
+import { MatchStatsDialog } from "@/components/site/MatchStatsDialog";
 import { PublicShell } from "@/components/site/PublicShell";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { StandingsTable } from "@/components/site/StandingsTable";
@@ -76,6 +78,7 @@ function Index() {
   const live = matches.find((g) => g.status === "en_vivo");
   const latest = matches.filter((g) => g.status === "final").slice(-4).reverse();
   const upcoming = matches.filter((g) => g.status === "programado").slice(0, 4);
+  const [selectedGame, setSelectedGame] = useState<PublicMatch | null>(null);
   const tournamentId = tournamentOptions(standings, stats)[0]?.id;
   const tableRows = standingsFor(tournamentId, standings, teams);
   const scorers = leaders(statsFor(tournamentId, stats), "totalPoints", 5);
@@ -171,7 +174,7 @@ function Index() {
           {latest.length ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {latest.map((g) => (
-                <GameCard key={g.id} game={g} />
+                <GameCard key={g.id} game={g} onSelect={() => setSelectedGame(g)} />
               ))}
             </div>
           ) : (
@@ -246,6 +249,11 @@ function Index() {
           )}
         </section>
       </div>
+      <MatchStatsDialog
+        game={selectedGame}
+        leagueSlug={leagueSlug}
+        onClose={() => setSelectedGame(null)}
+      />
     </PublicShell>
   );
 }

@@ -3,6 +3,7 @@ import {
   getPlayerStatistics,
   getPublicLeagues,
   getPublicMatches,
+  getPublicMatchStats,
   getPublicPlayers,
   getPublicTeams,
   getPublicTournaments,
@@ -59,6 +60,13 @@ export const standingsQuery = leagueQueryFactory("standings", (league) =>
 export const tournamentsQuery = leagueQueryFactory("tournaments", (league) =>
   getPublicTournaments({ data: { league } }),
 );
+
+export const matchStatsQuery = (league: string | undefined, matchId: string) =>
+  queryOptions({
+    queryKey: ["public", "match-stats", league ?? "", matchId] as const,
+    queryFn: () => getPublicMatchStats({ data: { league, matchId } }),
+    staleTime,
+  });
 
 /**
  * Reads the `liga` query param from a location.search string, validates it

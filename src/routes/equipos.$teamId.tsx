@@ -1,13 +1,15 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useState } from "react";
 import { ArrowLeft, Shirt, UserRound } from "lucide-react";
 import { EmptyState, PublicQueryError } from "@/components/site/EmptyState";
 import { GameCard } from "@/components/site/GameCard";
+import { MatchStatsDialog } from "@/components/site/MatchStatsDialog";
 import { PublicShell } from "@/components/site/PublicShell";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { teamRecord } from "@/lib/public-data";
+import { teamRecord, type PublicMatch } from "@/lib/public-data";
 import {
   matchesQuery,
   playersQuery,
@@ -79,6 +81,7 @@ function TeamPage() {
   const roster = players.filter((p) => p.team?.id === team.id).sort((a, b) => a.number - b.number);
   const rec = teamRecord(team.id, matches);
   const teamGames = matches.filter((g) => g.home?.id === team.id || g.away?.id === team.id);
+  const [selectedGame, setSelectedGame] = useState<PublicMatch | null>(null);
 
   // Suma las filas del jugador con este equipo (puede haber varias, una por torneo).
   const statFor = (playerId: string) => {
@@ -179,12 +182,21 @@ function TeamPage() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {teamGames.map((g) => (
-                <GameCard key={g.id} game={g} />
+                <GameCard
+                  key={g.id}
+                  game={g}
+                  onSelect={g.status === "final" ? () => setSelectedGame(g) : undefined}
+                />
               ))}
             </div>
           )}
         </section>
       </div>
+      <MatchStatsDialog
+        game={selectedGame}
+        leagueSlug={leagueSlug}
+        onClose={() => setSelectedGame(null)}
+      />
     </PublicShell>
   );
 }
