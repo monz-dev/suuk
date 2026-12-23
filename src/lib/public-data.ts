@@ -383,12 +383,12 @@ export function aggregateMatchStats(
   return { home, away };
 }
 
-export const publicStatLabels: Record<PublicStatKey, { label: string; short: string }> = {
-  totalPoints: { label: "Puntos", short: "PPJ" },
-  threePointers: { label: "Triples", short: "3PJ" },
-  twoPointers: { label: "Dobles", short: "2PJ" },
-  freeThrows: { label: "Tiros libres", short: "TLJ" },
-  personalFouls: { label: "Faltas personales", short: "FPJ" },
+export const publicStatLabels: Record<PublicStatKey, { label: string; short: string; cardUnit: string }> = {
+  totalPoints: { label: "Puntos", short: "PPJ", cardUnit: "pts" },
+  threePointers: { label: "Triples", short: "3PJ", cardUnit: "triples" },
+  twoPointers: { label: "Dobles", short: "2PJ", cardUnit: "dobles" },
+  freeThrows: { label: "Tiros libres", short: "TLJ", cardUnit: "tiros" },
+  personalFouls: { label: "Faltas personales", short: "FPJ", cardUnit: "faltas" },
 };
 
 export function statsFor(tournamentId: string | undefined, stats: PlayerStatRow[]) {

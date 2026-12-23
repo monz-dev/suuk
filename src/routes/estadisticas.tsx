@@ -131,14 +131,14 @@ function StatsPage() {
                         {l.row.teamName}
                       </p>
                       <p className="mt-4 flex items-baseline gap-2">
-                        <span className={cn("scoreboard text-5xl", i === 0 ? "text-orange" : "text-navy")}>{l.perGame.toFixed(1)}</span>
+                        <span className={cn("scoreboard text-5xl", i === 0 ? "text-orange" : "text-navy")}>{l.total}</span>
                         <span
                           className={cn(
                             "font-display text-sm font-semibold uppercase",
                             i === 0 ? "text-navy-foreground/70" : "text-muted-foreground",
                           )}
                         >
-                          {publicStatLabels[stat].short}
+                          {publicStatLabels[stat].cardUnit}
                         </span>
                       </p>
                     </div>
