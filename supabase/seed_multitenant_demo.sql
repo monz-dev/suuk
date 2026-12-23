@@ -1,9 +1,10 @@
 -- Multi-league demo data for local/manual testing.
 -- Run manually in the Supabase SQL Editor (this file is NOT a migration).
 --
--- Creates, per league (Camargo and Tampico), at most five rows per table:
---   4 teams, 5 players, 1 tournament, 4 tournament_teams, 5 matches,
---   5 match_events and 3 match_player_participation rows.
+-- Creates, per league (Camargo and Tampico):
+--   4 teams, 5 players, 1 tournament, 4 tournament_teams and 5 matches.
+--   Every finished match gets participation rows for its roster and
+--   scoring/foul events whose points add up to the recorded final score.
 --
 -- Safe to re-run: every row uses a fixed demo UUID, so the script first
 -- removes the previous demo rows and then inserts them again. It never
@@ -78,6 +79,20 @@ DECLARE
   -- Calendar helpers: all dates must be Monday-Friday.
   v_monday date;
   v_rules jsonb := '{"quarters": 4, "minutesPerQuarter": 10, "overtimeMinutes": 5}'::jsonb;
+
+  -- Event generation helpers.
+  rec record;
+  v_side int;
+  v_team_id uuid;
+  v_score int;
+  v_players uuid[];
+  v_i int;
+  v_k int;
+  v_threes int;
+  v_twos int;
+  v_fts int;
+  v_remainder int;
+  v_period int;
 BEGIN
   v_all_teams := v_cam_teams || v_tam_teams;
   v_all_players := v_cam_players || v_tam_players;
@@ -230,19 +245,6 @@ BEGIN
     (v_cam_matches[5], v_camargo, v_cam_tournament, 5, v_monday + 9, TIME '20:00',
      'Auditorio Municipal de Camargo', 'scheduled', v_cam_teams[4], v_cam_teams[1], 0, 0, NULL);
 
-  -- Participation and events only for the first finished match (team 1 vs 2).
-  INSERT INTO public.match_player_participation (match_id, team_id, player_id) VALUES
-    (v_cam_matches[1], v_cam_teams[1], v_cam_players[1]),
-    (v_cam_matches[1], v_cam_teams[1], v_cam_players[2]),
-    (v_cam_matches[1], v_cam_teams[2], v_cam_players[3]);
-
-  INSERT INTO public.match_events (match_id, team_id, player_id, event_type, actor_type, points, period) VALUES
-    (v_cam_matches[1], v_cam_teams[1], v_cam_players[1], 'points',        'player', 3, 1),
-    (v_cam_matches[1], v_cam_teams[1], v_cam_players[2], 'points',        'player', 2, 1),
-    (v_cam_matches[1], v_cam_teams[1], v_cam_players[1], 'points',        'player', 2, 2),
-    (v_cam_matches[1], v_cam_teams[2], v_cam_players[3], 'points',        'player', 3, 2),
-    (v_cam_matches[1], v_cam_teams[2], v_cam_players[3], 'personal_foul', 'player', 0, 3);
-
   -- 3) Tampico demo data.
   INSERT INTO public.teams (id, league_id, name, coach_name, uniform_color, active) VALUES
     (v_tam_teams[1], v_tampico, 'Jaibos de Tampico',      'Sergio Holguín',   'Azul celeste', true),
@@ -286,17 +288,87 @@ BEGIN
     (v_tam_matches[5], v_tampico, v_tam_tournament, 5, v_monday + 9, TIME '20:00',
      'Gimnasio Municipal de Tampico', 'scheduled', v_tam_teams[4], v_tam_teams[1], 0, 0, NULL);
 
-  INSERT INTO public.match_player_participation (match_id, team_id, player_id) VALUES
-    (v_tam_matches[1], v_tam_teams[1], v_tam_players[1]),
-    (v_tam_matches[1], v_tam_teams[1], v_tam_players[2]),
-    (v_tam_matches[1], v_tam_teams[2], v_tam_players[3]);
+  -- 4) Participation and events for every finished demo match. Each team's
+  -- points events add up to its final score (3-pointers, 2-pointers and free
+  -- throws), and every roster player also gets one personal foul.
+  FOR rec IN
+    SELECT id, home_team_id, away_team_id, home_score, away_score
+    FROM public.matches
+    WHERE tournament_id IN (v_cam_tournament, v_tam_tournament)
+      AND status = 'finished'
+    ORDER BY id
+  LOOP
+    FOR v_side IN 1..2 LOOP
+      IF v_side = 1 THEN
+        v_team_id := rec.home_team_id;
+        v_score := rec.home_score;
+      ELSE
+        v_team_id := rec.away_team_id;
+        v_score := rec.away_score;
+      END IF;
 
-  INSERT INTO public.match_events (match_id, team_id, player_id, event_type, actor_type, points, period) VALUES
-    (v_tam_matches[1], v_tam_teams[1], v_tam_players[1], 'points',        'player', 3, 1),
-    (v_tam_matches[1], v_tam_teams[1], v_tam_players[2], 'points',        'player', 2, 1),
-    (v_tam_matches[1], v_tam_teams[1], v_tam_players[1], 'points',        'player', 2, 2),
-    (v_tam_matches[1], v_tam_teams[2], v_tam_players[3], 'points',        'player', 3, 2),
-    (v_tam_matches[1], v_tam_teams[2], v_tam_players[3], 'personal_foul', 'player', 0, 3);
+      SELECT array_agg(id ORDER BY jersey_number, id) INTO v_players
+      FROM public.players
+      WHERE team_id = v_team_id AND active;
+
+      IF v_players IS NULL THEN
+        CONTINUE;
+      END IF;
+
+      FOR v_i IN 1..array_length(v_players, 1) LOOP
+        INSERT INTO public.match_player_participation (match_id, team_id, player_id)
+        VALUES (rec.id, v_team_id, v_players[v_i]);
+      END LOOP;
+
+      -- Split the team score into 3-pointers, 2-pointers and free throws.
+      v_threes := v_score / 20;
+      v_fts := v_score / 6;
+      v_remainder := v_score - 3 * v_threes - v_fts;
+      IF v_remainder % 2 <> 0 THEN
+        v_fts := v_fts + 1;
+        v_remainder := v_score - 3 * v_threes - v_fts;
+      END IF;
+      v_twos := GREATEST(v_remainder, 0) / 2;
+
+      v_i := 1;
+
+      v_k := 0;
+      WHILE v_k < v_threes LOOP
+        v_period := 1 + ((v_i - 1) % 4);
+        INSERT INTO public.match_events (match_id, team_id, player_id, event_type, actor_type, points, period)
+        VALUES (rec.id, v_team_id, v_players[1 + ((v_i - 1) % array_length(v_players, 1))],
+                'points', 'player', 3, v_period);
+        v_i := v_i + 1;
+        v_k := v_k + 1;
+      END LOOP;
+
+      v_k := 0;
+      WHILE v_k < v_twos LOOP
+        v_period := 1 + ((v_i - 1) % 4);
+        INSERT INTO public.match_events (match_id, team_id, player_id, event_type, actor_type, points, period)
+        VALUES (rec.id, v_team_id, v_players[1 + ((v_i - 1) % array_length(v_players, 1))],
+                'points', 'player', 2, v_period);
+        v_i := v_i + 1;
+        v_k := v_k + 1;
+      END LOOP;
+
+      v_k := 0;
+      WHILE v_k < v_fts LOOP
+        v_period := 1 + ((v_i - 1) % 4);
+        INSERT INTO public.match_events (match_id, team_id, player_id, event_type, actor_type, points, period)
+        VALUES (rec.id, v_team_id, v_players[1 + ((v_i - 1) % array_length(v_players, 1))],
+                'points', 'player', 1, v_period);
+        v_i := v_i + 1;
+        v_k := v_k + 1;
+      END LOOP;
+
+      FOR v_i IN 1..array_length(v_players, 1) LOOP
+        INSERT INTO public.match_events (match_id, team_id, player_id, event_type, actor_type, points, period)
+        VALUES (rec.id, v_team_id, v_players[v_i], 'personal_foul', 'player', 0,
+                1 + ((v_i - 1) % 4));
+      END LOOP;
+    END LOOP;
+  END LOOP;
 END;
 $demo$;
 
@@ -362,15 +434,50 @@ SELECT l.slug,
          SELECT count(*) FROM public.match_events e
          WHERE e.match_id IN (
            'ad000000-0000-4000-8000-000000000001',
-           'bd000000-0000-4000-8000-000000000001'
+           'ad000000-0000-4000-8000-000000000002',
+           'ad000000-0000-4000-8000-000000000003',
+           'bd000000-0000-4000-8000-000000000001',
+           'bd000000-0000-4000-8000-000000000002',
+           'bd000000-0000-4000-8000-000000000003'
          )
            AND e.match_id IN (SELECT id FROM public.matches WHERE league_id = l.id)
        ) AS match_events,
        (
+         SELECT count(*) FROM public.matches m
+         WHERE m.league_id = l.id
+           AND m.id IN (
+             'ad000000-0000-4000-8000-000000000001',
+             'ad000000-0000-4000-8000-000000000002',
+             'ad000000-0000-4000-8000-000000000003',
+             'bd000000-0000-4000-8000-000000000001',
+             'bd000000-0000-4000-8000-000000000002',
+             'bd000000-0000-4000-8000-000000000003'
+           )
+           AND m.status = 'finished'
+           AND m.home_score = (
+             SELECT COALESCE(sum(e.points), 0) FROM public.match_events e
+             WHERE e.match_id = m.id
+               AND e.team_id = m.home_team_id
+               AND e.event_type = 'points'
+               AND e.is_void = false
+           )
+           AND m.away_score = (
+             SELECT COALESCE(sum(e.points), 0) FROM public.match_events e
+             WHERE e.match_id = m.id
+               AND e.team_id = m.away_team_id
+               AND e.event_type = 'points'
+               AND e.is_void = false
+           )
+       ) AS scoring_matches,
+       (
          SELECT count(*) FROM public.match_player_participation mp
          WHERE mp.match_id IN (
            'ad000000-0000-4000-8000-000000000001',
-           'bd000000-0000-4000-8000-000000000001'
+           'ad000000-0000-4000-8000-000000000002',
+           'ad000000-0000-4000-8000-000000000003',
+           'bd000000-0000-4000-8000-000000000001',
+           'bd000000-0000-4000-8000-000000000002',
+           'bd000000-0000-4000-8000-000000000003'
          )
            AND mp.match_id IN (SELECT id FROM public.matches WHERE league_id = l.id)
        ) AS participation

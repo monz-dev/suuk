@@ -2,11 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import {
+  aggregateMatchStats,
   mapStatus,
   toPublicTeam,
+  type MatchPlayerLookup,
   type PlayerStatRow,
   type PublicLeague,
   type PublicMatch,
+  type PublicMatchStats,
   type PublicPlayer,
   type PublicTeam,
   type StandingViewRow,
@@ -229,4 +232,96 @@ export const getPublicTournaments = createServerFn({ method: "GET" })
       pointsWin: t.points_win,
       pointsLoss: t.points_loss,
     }));
+  });
+
+export interface PublicMatchStatsInput {
+  league?: string | undefined;
+  matchId: string;
+}
+
+function validateMatchStatsInput(data?: PublicMatchStatsInput): PublicMatchStatsInput {
+  const league = validateLeagueInput(data).league;
+  const matchId = typeof data?.matchId === "string" ? data.matchId.trim() : "";
+  if (!matchId) throw new Error("Partido no válido.");
+  return { league, matchId };
+}
+
+/** Estadísticas de un partido terminado: jugadas válidas y no corregidas, agrupadas por jugador y equipo. */
+export const getPublicMatchStats = createServerFn({ method: "GET" })
+  .inputValidator(validateMatchStatsInput)
+  .handler(async ({ data }): Promise<PublicMatchStats | null> => {
+    const leagueId = await resolveLeagueId(data.league);
+    if (!leagueId) return null;
+
+    const client = publicClient();
+    const { data: match, error: matchError } = await client
+      .from("matches")
+      .select("id, home_team_id, away_team_id, status")
+      .eq("id", data.matchId)
+      .eq("league_id", leagueId)
+      .eq("is_friendly", false)
+      .maybeSingle();
+    if (matchError) fail("el partido (matches)", matchError);
+    if (!match || match.status !== "finished") return null;
+
+    const { data: eventRows, error: eventsError } = await client
+      .from("match_events")
+      .select("id, team_id, player_id, event_type, points")
+      .eq("match_id", match.id)
+      .eq("is_void", false);
+    if (eventsError) fail("las jugadas del partido (match_events)", eventsError);
+
+    // Las correcciones se consultan por RPC (la tabla no es legible por visitantes).
+    const rows = eventRows ?? [];
+    const corrected = new Set<string>();
+    for (let i = 0; i < rows.length; i += 20) {
+      const chunk = rows.slice(i, i + 20);
+      const results = await Promise.all(
+        chunk.map((row) => client.rpc("is_event_corrected", { p_event_id: row.id })),
+      );
+      for (let j = 0; j < results.length; j++) {
+        const result = results[j]!;
+        if (result.error) {
+          fail("las correcciones de jugadas (match_event_corrections)", result.error);
+        }
+        if (result.data) corrected.add(chunk[j]!.id);
+      }
+    }
+
+    const validEvents = rows.filter((row) => !corrected.has(row.id));
+
+    const playerIds = [
+      ...new Set(
+        validEvents
+          .map((row) => row.player_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    let players: MatchPlayerLookup[] = [];
+    if (playerIds.length > 0) {
+      const { data: playerRows, error: playersError } = await client
+        .from("players")
+        .select("id, full_name, jersey_number")
+        .in("id", playerIds);
+      if (playersError) fail("los jugadores del partido (players)", playersError);
+      players = (playerRows ?? []).map((p) => ({
+        id: p.id,
+        name: p.full_name,
+        number: p.jersey_number,
+      }));
+    }
+
+    const stats = aggregateMatchStats(
+      validEvents.map((row) => ({
+        teamId: row.team_id,
+        playerId: row.player_id,
+        eventType: row.event_type,
+        points: row.points,
+      })),
+      players,
+      match.home_team_id,
+      match.away_team_id,
+    );
+
+    return { matchId: match.id, ...stats };
   });

@@ -4,9 +4,10 @@ import { useState } from "react";
 import { EmptyState, PublicQueryError } from "@/components/site/EmptyState";
 import { FilterChip } from "@/components/site/FilterChip";
 import { GameCard } from "@/components/site/GameCard";
+import { MatchStatsDialog } from "@/components/site/MatchStatsDialog";
 import { PublicShell } from "@/components/site/PublicShell";
 import { PageHero } from "@/components/site/SectionHeading";
-import { formatLongDate } from "@/lib/public-data";
+import { formatLongDate, type PublicMatch } from "@/lib/public-data";
 import { matchesQuery, resolvePublicLeagueSlug } from "@/lib/public-queries";
 import { publicSearchSchema } from "@/lib/public-search";
 
@@ -43,6 +44,7 @@ function ResultsPage() {
     .map(([key, g]) => ({ key, label: g.round !== null ? `Jornada ${g.round}` : formatLongDate(g.date), date: g.date }))
     .sort((a, b) => b.date.localeCompare(a.date));
   const [selected, setSelected] = useState<string>("all");
+  const [selectedGame, setSelectedGame] = useState<PublicMatch | null>(null);
 
   return (
     <PublicShell>
@@ -74,7 +76,11 @@ function ResultsPage() {
                       {finished
                         .filter((g) => keyOf(g) === group.key)
                         .map((g) => (
-                          <GameCard key={g.id} game={g} />
+                          <GameCard
+                            key={g.id}
+                            game={g}
+                            onSelect={g.status === "final" ? () => setSelectedGame(g) : undefined}
+                          />
                         ))}
                     </div>
                   </section>
@@ -83,6 +89,11 @@ function ResultsPage() {
           </>
         )}
       </div>
+      <MatchStatsDialog
+        game={selectedGame}
+        leagueSlug={leagueSlug}
+        onClose={() => setSelectedGame(null)}
+      />
     </PublicShell>
   );
 }

@@ -1,4 +1,4 @@
-import { Clock, MapPin } from "lucide-react";
+import { ChevronRight, Clock, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, type PublicMatch, type PublicTeam } from "@/lib/public-data";
 import { cn } from "@/lib/utils";
@@ -20,12 +20,21 @@ const unknownTeam = { id: "", name: "Equipo no disponible", short: "?", hue: 250
 
 export const teamOrUnknown = (t: PublicTeam | null) => t ?? unknownTeam;
 
-export function GameCard({ game, className }: { game: PublicMatch; className?: string }) {
+export function GameCard({
+  game,
+  className,
+  onSelect,
+}: {
+  game: PublicMatch;
+  className?: string;
+  onSelect?: (() => void) | undefined;
+}) {
   const home = teamOrUnknown(game.home);
   const away = teamOrUnknown(game.away);
   const played = game.status !== "programado";
   const homeWins = game.status === "final" && game.homeScore > game.awayScore;
   const awayWins = game.status === "final" && game.awayScore > game.homeScore;
+  const interactive = Boolean(onSelect);
 
   const row = (team: typeof home, score: number, winner: boolean) => (
     <div className="flex items-center justify-between gap-3">
@@ -46,7 +55,29 @@ export function GameCard({ game, className }: { game: PublicMatch; className?: s
   );
 
   return (
-    <article className={cn("rounded-xl border bg-card p-4 shadow-card transition-transform hover:-translate-y-0.5", className)}>
+    <article
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-haspopup={interactive ? "dialog" : undefined}
+      aria-label={interactive ? `Ver estadísticas de ${home.name} vs ${away.name}` : undefined}
+      onClick={onSelect}
+      onKeyDown={
+        interactive
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                if (event.key === " ") event.preventDefault();
+                onSelect?.();
+              }
+            }
+          : undefined
+      }
+      className={cn(
+        "rounded-xl border bg-card p-4 shadow-card transition-transform hover:-translate-y-0.5",
+        interactive &&
+          "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        className,
+      )}
+    >
       <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
         <span className="font-display font-semibold uppercase tracking-wider">
           {game.round !== null ? `Jornada ${game.round} · ` : ""}
@@ -65,6 +96,11 @@ export function GameCard({ game, className }: { game: PublicMatch; className?: s
         <span className="flex items-center gap-1.5">
           <MapPin className="size-3.5 text-orange" /> {game.venue}
         </span>
+        {onSelect && (
+          <span className="ml-auto flex items-center gap-1 font-display font-semibold uppercase tracking-wide text-orange">
+            Estadísticas <ChevronRight className="size-3.5" />
+          </span>
+        )}
       </div>
     </article>
   );

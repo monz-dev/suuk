@@ -245,6 +245,144 @@ export function standingsFor(
 
 export type PublicStatKey = "totalPoints" | "threePointers" | "twoPointers" | "freeThrows" | "personalFouls";
 
+export interface MatchEventInput {
+  teamId: string;
+  playerId: string | null;
+  eventType: string;
+  points: number;
+}
+
+export interface MatchPlayerLookup {
+  id: string;
+  name: string;
+  number: number | null;
+}
+
+export interface MatchPlayerStats {
+  playerId: string;
+  playerName: string;
+  number: number | null;
+  twoPointers: number;
+  threePointers: number;
+  freeThrows: number;
+  personalFouls: number;
+  technicalFouls: number;
+  fouls: number; // personal + technical
+  points: number;
+}
+
+export interface MatchTeamStats {
+  teamId: string;
+  players: MatchPlayerStats[];
+  twoPointers: number;
+  threePointers: number;
+  freeThrows: number;
+  totalPoints: number;
+  totalFouls: number;
+}
+
+export interface MatchStatsTeams {
+  home: MatchTeamStats;
+  away: MatchTeamStats;
+}
+
+export interface PublicMatchStats extends MatchStatsTeams {
+  matchId: string;
+}
+
+function emptyTeamStats(teamId: string): MatchTeamStats {
+  return {
+    teamId,
+    players: [],
+    twoPointers: 0,
+    threePointers: 0,
+    freeThrows: 0,
+    totalPoints: 0,
+    totalFouls: 0,
+  };
+}
+
+/** Acumula las jugadas de un partido en estadísticas por jugador y por equipo. */
+export function aggregateMatchStats(
+  events: MatchEventInput[],
+  players: MatchPlayerLookup[],
+  homeTeamId: string,
+  awayTeamId: string,
+): MatchStatsTeams {
+  const home = emptyTeamStats(homeTeamId);
+  const away = emptyTeamStats(awayTeamId);
+  const lookup = new Map(players.map((p) => [p.id, p]));
+  const rowsByTeam = new Map<string, Map<string, MatchPlayerStats>>([
+    [homeTeamId, new Map()],
+    [awayTeamId, new Map()],
+  ]);
+
+  for (const event of events) {
+    const team =
+      event.teamId === homeTeamId ? home : event.teamId === awayTeamId ? away : null;
+    if (!team) continue;
+
+    const isPoints = event.eventType === "points";
+    const isFoul =
+      event.eventType === "personal_foul" || event.eventType === "technical_foul";
+    if (!isPoints && !isFoul) continue;
+
+    if (isPoints) {
+      team.totalPoints += event.points;
+      if (event.points === 3) team.threePointers++;
+      else if (event.points === 2) team.twoPointers++;
+      else if (event.points === 1) team.freeThrows++;
+    } else {
+      team.totalFouls++;
+    }
+
+    if (!event.playerId) continue;
+
+    const teamRows = rowsByTeam.get(team.teamId)!;
+    let row = teamRows.get(event.playerId);
+    if (!row) {
+      const player = lookup.get(event.playerId);
+      row = {
+        playerId: event.playerId,
+        playerName: player?.name ?? "Jugador",
+        number: player?.number ?? null,
+        twoPointers: 0,
+        threePointers: 0,
+        freeThrows: 0,
+        personalFouls: 0,
+        technicalFouls: 0,
+        fouls: 0,
+        points: 0,
+      };
+      teamRows.set(event.playerId, row);
+    }
+
+    if (isPoints) {
+      row.points += event.points;
+      if (event.points === 3) row.threePointers++;
+      else if (event.points === 2) row.twoPointers++;
+      else if (event.points === 1) row.freeThrows++;
+    } else if (event.eventType === "personal_foul") {
+      row.personalFouls++;
+      row.fouls++;
+    } else {
+      row.technicalFouls++;
+      row.fouls++;
+    }
+  }
+
+  for (const team of [home, away]) {
+    team.players = [...rowsByTeam.get(team.teamId)!.values()].sort(
+      (a, b) =>
+        b.points - a.points ||
+        b.fouls - a.fouls ||
+        a.playerName.localeCompare(b.playerName, "es"),
+    );
+  }
+
+  return { home, away };
+}
+
 export const publicStatLabels: Record<PublicStatKey, { label: string; short: string }> = {
   totalPoints: { label: "Puntos", short: "PPJ" },
   threePointers: { label: "Triples", short: "3PJ" },

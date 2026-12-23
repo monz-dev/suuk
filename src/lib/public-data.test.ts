@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { leaders, mapStatus, teamRecord, type PlayerStatRow, type PublicLeague, type PublicMatch } from "./public-data";
+import {
+  aggregateMatchStats,
+  leaders,
+  mapStatus,
+  teamRecord,
+  type PlayerStatRow,
+  type PublicLeague,
+  type PublicMatch,
+} from "./public-data";
 import {
   leaguesQuery,
   matchesQuery,
+  matchStatsQuery,
   playersQuery,
   playerStatsQuery,
   resolvePublicLeagueSlug,
@@ -54,6 +63,99 @@ describe("public data rules", () => {
   });
 });
 
+describe("match stats aggregation", () => {
+  it("aggregates player and team box scores from match events", () => {
+    const stats = aggregateMatchStats(
+      [
+        { teamId: "home", playerId: "p1", eventType: "points", points: 3 },
+        { teamId: "home", playerId: "p1", eventType: "points", points: 2 },
+        { teamId: "home", playerId: "p1", eventType: "points", points: 1 },
+        { teamId: "home", playerId: "p1", eventType: "points", points: 1 },
+        { teamId: "home", playerId: "p1", eventType: "personal_foul", points: 0 },
+        { teamId: "home", playerId: "p1", eventType: "technical_foul", points: 0 },
+        { teamId: "home", playerId: "p2", eventType: "points", points: 2 },
+        { teamId: "home", playerId: "missing", eventType: "points", points: 3 },
+        { teamId: "home", playerId: null, eventType: "technical_foul", points: 0 },
+        { teamId: "away", playerId: "p3", eventType: "points", points: 2 },
+        { teamId: "away", playerId: "p3", eventType: "personal_foul", points: 0 },
+        { teamId: "unknown", playerId: "p4", eventType: "points", points: 3 },
+        { teamId: "unknown", playerId: null, eventType: "personal_foul", points: 0 },
+      ],
+      [
+        { id: "p1", name: "Ana", number: 10 },
+        { id: "p2", name: "Beto", number: 7 },
+        { id: "p3", name: "Carla", number: null },
+      ],
+      "home",
+      "away",
+    );
+
+    const home = stats.home;
+    expect(home.teamId).toBe("home");
+    expect(home.totalPoints).toBe(12);
+    expect(home.threePointers).toBe(2);
+    expect(home.twoPointers).toBe(2);
+    expect(home.freeThrows).toBe(2);
+    expect(home.totalFouls).toBe(3);
+
+    // Orden: puntos descendente, luego faltas, luego nombre.
+    expect(home.players.map((p) => p.playerId)).toEqual(["p1", "missing", "p2"]);
+    expect(home.players[0]).toMatchObject({
+      playerName: "Ana",
+      number: 10,
+      twoPointers: 1,
+      threePointers: 1,
+      freeThrows: 2,
+      personalFouls: 1,
+      technicalFouls: 1,
+      fouls: 2,
+      points: 7,
+    });
+    expect(home.players[1]).toMatchObject({
+      playerName: "Jugador",
+      number: null,
+      threePointers: 1,
+      points: 3,
+    });
+    expect(home.players[2]).toMatchObject({
+      playerName: "Beto",
+      twoPointers: 1,
+      points: 2,
+      fouls: 0,
+    });
+
+    const away = stats.away;
+    expect(away.totalPoints).toBe(2);
+    expect(away.twoPointers).toBe(1);
+    expect(away.totalFouls).toBe(1);
+    expect(away.players).toHaveLength(1);
+    expect(away.players[0]).toMatchObject({
+      playerId: "p3",
+      playerName: "Carla",
+      number: null,
+      points: 2,
+      fouls: 1,
+    });
+  });
+
+  it("breaks ties on points by fouls", () => {
+    const stats = aggregateMatchStats(
+      [
+        { teamId: "home", playerId: "a", eventType: "points", points: 2 },
+        { teamId: "home", playerId: "b", eventType: "points", points: 2 },
+        { teamId: "home", playerId: "b", eventType: "personal_foul", points: 0 },
+      ],
+      [
+        { id: "a", name: "Ana", number: 1 },
+        { id: "b", name: "Beto", number: 2 },
+      ],
+      "home",
+      "away",
+    );
+    expect(stats.home.players.map((p) => p.playerId)).toEqual(["b", "a"]);
+  });
+});
+
 const leagues: PublicLeague[] = [
   { id: "l1", slug: "camargo", name: "Liga Camargo", shortName: "Liga Camargo", city: "Camargo" },
   { id: "l2", slug: "delicias", name: "Liga Delicias", shortName: null, city: null },
@@ -70,6 +172,7 @@ describe("public league scoping", () => {
     expect(teamsQuery("camargo").queryKey).toEqual(["public", "teams", "camargo"]);
     expect(playersQuery("camargo").queryKey).toEqual(["public", "players", "camargo"]);
     expect(matchesQuery("camargo").queryKey).toEqual(["public", "matches", "camargo"]);
+    expect(matchStatsQuery("camargo", "m1").queryKey).toEqual(["public", "match-stats", "camargo", "m1"]);
     expect(playerStatsQuery("camargo").queryKey).toEqual(["public", "player-stats", "camargo"]);
     expect(standingsQuery("camargo").queryKey).toEqual(["public", "standings", "camargo"]);
     expect(tournamentsQuery("camargo").queryKey).toEqual(["public", "tournaments", "camargo"]);
