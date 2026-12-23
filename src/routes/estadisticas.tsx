@@ -72,7 +72,7 @@ function StatsPage() {
   const [stat, setStat] = useState<PublicStatKey>("totalPoints");
 
   const rows = statsFor(tournamentId, stats);
-  const top = leaders(rows, stat, 10);
+  const top = leaders(rows, stat, 10, "total");
   const top3 = top.slice(0, 3);
   const tableRows = standingsFor(tournamentId, standings, teams);
   const tournament = tournaments.find((t) => t.id === tournamentId);

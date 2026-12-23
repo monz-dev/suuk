@@ -61,6 +61,15 @@ describe("public data rules", () => {
     const top = leaders([row("x", 4, 40), row("y", 1, 15)], "totalPoints");
     expect(top.map((l) => l.row.playerId)).toEqual(["y", "x"]);
   });
+
+  it("ranks leaders by total when requested", () => {
+    const row = (playerId: string, gamesPlayed: number, totalPoints: number): PlayerStatRow => ({
+      playerId, playerName: playerId, teamId: "a", teamName: "a", tournamentId: null, gamesPlayed, gamesWon: 0,
+      gamesLost: 0, totalPoints, threePointers: 0, twoPointers: 0, freeThrows: 0, personalFouls: 0, technicalFouls: 0,
+    });
+    const top = leaders([row("y", 1, 30), row("x", 4, 80)], "totalPoints", 10, "total");
+    expect(top.map((l) => l.row.playerId)).toEqual(["x", "y"]);
+  });
 });
 
 describe("match stats aggregation", () => {

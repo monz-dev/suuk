@@ -396,11 +396,20 @@ export function statsFor(tournamentId: string | undefined, stats: PlayerStatRow[
   return stats.filter((s) => (tournamentId === NO_TOURNAMENT ? s.tournamentId === null : s.tournamentId === tournamentId));
 }
 
-export function leaders(rows: PlayerStatRow[], stat: PublicStatKey, limit = 10) {
+export function leaders(
+  rows: PlayerStatRow[],
+  stat: PublicStatKey,
+  limit = 10,
+  sort: "perGame" | "total" = "perGame",
+) {
   return rows
     .filter((r) => r.gamesPlayed > 0)
     .map((r) => ({ row: r, total: r[stat], perGame: r[stat] / r.gamesPlayed }))
-    .sort((a, b) => b.perGame - a.perGame || b.total - a.total)
+    .sort((a, b) =>
+      sort === "total"
+        ? b.total - a.total || b.perGame - a.perGame
+        : b.perGame - a.perGame || b.total - a.total,
+    )
     .slice(0, limit);
 }
 
