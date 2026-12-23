@@ -154,8 +154,10 @@ function StatsPage() {
                       <TableHead className="text-navy-foreground/70">Jugador</TableHead>
                       <TableHead className="hidden text-navy-foreground/70 sm:table-cell">Equipo</TableHead>
                       <TableHead className="text-center text-navy-foreground/70">JJ</TableHead>
-                      <TableHead className="text-center text-navy-foreground/70">Total</TableHead>
-                      <TableHead className="text-center font-bold text-orange">{publicStatLabels[stat].short}</TableHead>
+                      <TableHead className="text-center text-navy-foreground/70">
+                        {publicStatLabels[stat].short}
+                      </TableHead>
+                      <TableHead className="text-center font-bold text-orange">Total</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -180,8 +182,8 @@ function StatsPage() {
                             </span>
                           </TableCell>
                           <TableCell className="text-center tabular-nums">{l.row.gamesPlayed}</TableCell>
-                          <TableCell className="text-center tabular-nums">{l.total}</TableCell>
-                          <TableCell className="scoreboard text-center text-xl text-navy">{l.perGame.toFixed(1)}</TableCell>
+                          <TableCell className="text-center tabular-nums">{l.perGame.toFixed(1)}</TableCell>
+                          <TableCell className="scoreboard text-center text-xl text-navy">{l.total}</TableCell>
                         </TableRow>
                       );
                     })}
