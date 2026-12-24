@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Power, Shield } from "lucide-react";
+import { Loader2, Pencil, Power, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { AdminFormDialog } from "@/components/admin/AdminFormDialog";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
+import { TeamEditDialog } from "@/components/admin/TeamEditDialog";
 import { TeamBadge } from "@/components/site/TeamBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { adminCreateTeam, adminListTeams, adminSetTeamActive } from "@/lib/admin.functions";
+import {
+  adminCreateTeam,
+  adminListPlayers,
+  adminListTeams,
+  adminSetTeamActive,
+} from "@/lib/admin.functions";
 import type { AdminTeam } from "@/lib/admin-types";
 import { toBadgeTeam } from "@/lib/admin-view";
 import { useAuth } from "@/lib/auth-context";
@@ -42,8 +48,20 @@ function AdminTeams() {
     enabled: Boolean(accessToken),
   });
 
+  const players = useQuery({
+    queryKey: ["admin", "players"],
+    queryFn: () => adminListPlayers({ data: { accessToken: accessToken! } }),
+    enabled: Boolean(accessToken),
+  });
+
   const rows = teams.data ?? [];
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin", "teams"] });
+  const playerRows = players.data ?? [];
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "teams"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "players"] }),
+    ]);
+  };
 
   const toggle = async (team: AdminTeam) => {
     try {
@@ -129,17 +147,31 @@ function AdminTeams() {
               {rows.map((team) => (
                 <TableRow key={team.id}>
                   <TableCell>
-                    <div className="flex items-center gap-3">
-                      <TeamBadge team={toBadgeTeam(team)} size="md" />
-                      <div>
-                        <p className="font-semibold text-navy">{team.name}</p>
-                        {team.uniformColor && (
-                          <p className="text-xs text-muted-foreground">
-                            Uniforme {team.uniformColor}
+                    <TeamEditDialog
+                      accessToken={accessToken!}
+                      team={team}
+                      players={playerRows}
+                      onChanged={refresh}
+                    >
+                      <button
+                        type="button"
+                        title={`Editar ${team.name}`}
+                        className="group flex items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <TeamBadge team={toBadgeTeam(team)} size="md" />
+                        <div>
+                          <p className="flex items-center gap-1.5 font-semibold text-navy group-hover:underline">
+                            {team.name}
+                            <Pencil className="size-3.5 text-muted-foreground opacity-0 transition group-hover:opacity-100" />
                           </p>
-                        )}
-                      </div>
-                    </div>
+                          {team.uniformColor && (
+                            <p className="text-xs text-muted-foreground">
+                              Uniforme {team.uniformColor}
+                            </p>
+                          )}
+                        </div>
+                      </button>
+                    </TeamEditDialog>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">{team.coachName ?? "—"}</TableCell>
                   <TableCell className="text-center tabular-nums">{team.playerCount}</TableCell>

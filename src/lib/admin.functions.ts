@@ -19,6 +19,7 @@ import type {
   SaveLeagueInput,
   SetTournamentTeamInput,
   UpdateMatchInput,
+  UpdateTeamInput,
   UpdateTournamentInput,
 } from "./admin-types";
 
@@ -73,6 +74,13 @@ export const adminCreateTeam = createServerFn({ method: "POST" })
     return createTeam(data.accessToken, data);
   });
 
+export const adminUpdateTeam = createServerFn({ method: "POST" })
+  .inputValidator((data: UpdateTeamInput & TokenInput) => withToken(data))
+  .handler(async ({ data }): Promise<void> => {
+    const { updateTeam } = await import("./admin.server");
+    return updateTeam(data.accessToken, data);
+  });
+
 export const adminSetTeamActive = createServerFn({ method: "POST" })
   .inputValidator((data: { accessToken: string; teamId: string; active: boolean }) =>
     withToken(data),
@@ -94,6 +102,15 @@ export const adminCreatePlayer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<AdminPlayer> => {
     const { createPlayer } = await import("./admin.server");
     return createPlayer(data.accessToken, data);
+  });
+
+export const adminSetPlayerTeam = createServerFn({ method: "POST" })
+  .inputValidator((data: { accessToken: string; playerId: string; teamId: string | null }) =>
+    withToken(data),
+  )
+  .handler(async ({ data }): Promise<void> => {
+    const { setPlayerTeam } = await import("./admin.server");
+    return setPlayerTeam(data.accessToken, data.playerId, data.teamId);
   });
 
 export const adminSetPlayerActive = createServerFn({ method: "POST" })

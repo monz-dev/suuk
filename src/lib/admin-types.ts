@@ -139,6 +139,13 @@ export interface CreateTeamInput {
   uniformColor?: string;
 }
 
+export interface UpdateTeamInput {
+  teamId: string;
+  name: string;
+  coachName?: string | null;
+  uniformColor?: string | null;
+}
+
 export interface CreatePlayerInput {
   fullName: string;
   jerseyNumber: number;

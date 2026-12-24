@@ -1,17 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  CloudUpload,
-  Loader2,
-  Pause,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Undo2,
-  WifiOff,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, CloudUpload, Loader2, RefreshCw, Undo2, WifiOff } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/admin/AdminPageHeader";
 import { TeamBadge } from "@/components/site/TeamBadge";
@@ -47,7 +37,7 @@ export const Route = createFileRoute("/arbitro/partido/$gameId")({
       { title: "Captura de partido · Liga Camargo" },
       {
         name: "description",
-        content: "Captura en vivo de marcador, reloj, puntos y faltas del partido.",
+        content: "Captura en vivo de marcador, periodo, puntos y faltas del partido.",
       },
       { property: "og:title", content: "Captura de partido · Liga Camargo" },
       { property: "og:description", content: "Captura en vivo del partido para árbitros." },
@@ -58,11 +48,6 @@ export const Route = createFileRoute("/arbitro/partido/$gameId")({
   }),
   component: GameCapture,
 });
-
-const PERIOD_SECONDS = 10 * 60;
-
-const fmtClock = (seconds: number) =>
-  `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
 function GameCapture() {
   const { accessToken } = useAuth();
@@ -111,8 +96,6 @@ function CaptureScreen({ data }: { data: CaptureData }) {
   const [period, setPeriod] = useState(() =>
     Math.max(1, ...data.events.map((event) => event.period)),
   );
-  const [clock, setClock] = useState(PERIOD_SECONDS);
-  const [running, setRunning] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [finished, setFinished] = useState(match.status === "finished");
 
@@ -133,20 +116,6 @@ function CaptureScreen({ data }: { data: CaptureData }) {
     finished,
   });
 
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => {
-      setClock((current) => {
-        if (current <= 1) {
-          setRunning(false);
-          return 0;
-        }
-        return current - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [running]);
-
   const add = (side: CaptureSide, playerId: string, kind: CaptureKind, value: number) =>
     addEvent(side, playerId, kind, value, period);
 
@@ -166,7 +135,6 @@ function CaptureScreen({ data }: { data: CaptureData }) {
       await finishMatchCapture({ data: { accessToken, matchId: match.id } });
       clear();
       setFinished(true);
-      setRunning(false);
       await queryClient.invalidateQueries({ queryKey: ["referee", "matches"] });
       await queryClient.invalidateQueries({ queryKey: ["referee", "match", match.id] });
       toast.success("Partido finalizado. Marcador y estadísticas guardados.");
@@ -183,14 +151,10 @@ function CaptureScreen({ data }: { data: CaptureData }) {
       .filter((event) => event.side === side && event.kind === "pts")
       .reduce((sum, event) => sum + event.value, 0);
   const teamFouls = (side: CaptureSide) =>
-    events.filter(
-      (event) => event.side === side && event.kind === "foul" && event.period === period,
-    ).length;
+    events.filter((event) => event.side === side && event.kind === "foul").length;
 
   const nextPeriod = () => {
-    setRunning(false);
     setPeriod((current) => Math.min(current + 1, 5));
-    setClock(PERIOD_SECONDS);
   };
 
   const playerById = (id: string) => players.find((player) => player.id === id);
@@ -249,41 +213,17 @@ function CaptureScreen({ data }: { data: CaptureData }) {
         </div>
       )}
 
-      <section className="court-lines overflow-hidden rounded-2xl bg-gradient-navy p-4 text-navy-foreground shadow-card md:p-6">
+      <section className="court-lines sticky top-16 z-20 overflow-hidden rounded-2xl bg-gradient-navy p-4 text-navy-foreground shadow-card md:p-6">
         <p className="mb-4 text-center font-display text-xs font-semibold uppercase tracking-[0.2em] text-orange">
           {match.round ? `Jornada ${match.round} · ` : ""}
           {match.court}
         </p>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 md:gap-6">
           <ScoreSide team={home} score={score("home")} fouls={teamFouls("home")} />
-          <div className="flex flex-col items-center gap-2">
-            <span className="scoreboard rounded-md bg-navy-deep px-3 py-1 text-3xl text-orange md:text-5xl">
-              {fmtClock(clock)}
-            </span>
+          <div className="flex flex-col items-center gap-1 text-center">
             <span className="font-display text-sm font-semibold uppercase tracking-widest">
               {period <= 4 ? `Periodo ${period}` : "Tiempo extra"}
             </span>
-            <div className="flex gap-2">
-              <Button
-                variant="orange"
-                size="icon"
-                aria-label={running ? "Pausar reloj" : "Iniciar reloj"}
-                onClick={() => setRunning((value) => !value)}
-              >
-                {running ? <Pause /> : <Play />}
-              </Button>
-              <Button
-                variant="onNavy"
-                size="icon"
-                aria-label="Reiniciar reloj"
-                onClick={() => {
-                  setRunning(false);
-                  setClock(PERIOD_SECONDS);
-                }}
-              >
-                <RotateCcw />
-              </Button>
-            </div>
           </div>
           <ScoreSide team={away} score={score("away")} fouls={teamFouls("away")} />
         </div>
@@ -414,14 +354,8 @@ function ScoreSide({ team, score, fouls }: { team: RefereeTeam; score: number; f
         {team.name}
       </span>
       <span className="scoreboard text-5xl md:text-7xl">{score}</span>
-      <span
-        className={cn(
-          "text-xs uppercase tracking-wider",
-          fouls >= 5 ? "font-bold text-orange" : "text-navy-foreground/70",
-        )}
-      >
-        Faltas: {fouls}
-        {fouls >= 5 && " · Bonus"}
+      <span className="text-xs uppercase tracking-wider text-navy-foreground/70">
+        Faltas acumuladas: {fouls}
       </span>
     </div>
   );
