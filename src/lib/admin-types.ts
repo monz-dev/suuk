@@ -171,6 +171,10 @@ export interface UpdateMatchInput {
   time: string;
   court: string;
   tournamentId?: string | null;
+  homeTeamId?: string;
+  awayTeamId?: string;
+  round?: number | null;
+  refereeId?: string | null;
 }
 
 export interface AssignRefereeInput {

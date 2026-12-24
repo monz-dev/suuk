@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil, UserCheck, XCircle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AdminFormDialog } from "@/components/admin/AdminFormDialog";
+import { AdminFormDialog, type AdminField } from "@/components/admin/AdminFormDialog";
 import { FriendlyMatchDialog } from "@/components/admin/FriendlyMatchDialog";
 import { AdminPageHeader, Panel } from "@/components/admin/AdminPageHeader";
 import { MatchStatusBadge } from "@/components/admin/MatchStatusBadge";
@@ -78,6 +78,7 @@ function AdminGames() {
   const { accessToken } = useAuth();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<string>("all");
+  const [editingMatch, setEditingMatch] = useState<AdminMatch | null>(null);
 
   const matches = useQuery({
     queryKey: ["admin", "matches"],
@@ -156,6 +157,71 @@ function AdminGames() {
     }
   };
 
+  const editMatchFields: AdminField[] = editingMatch
+    ? [
+        ...(editingMatch.isFriendly
+          ? []
+          : [
+              {
+                name: "homeTeamId",
+                label: "Equipo local",
+                type: "select" as const,
+                options: teamOptions,
+                half: true,
+                required: true,
+              },
+              {
+                name: "awayTeamId",
+                label: "Equipo visitante",
+                type: "select" as const,
+                options: teamOptions,
+                half: true,
+                required: true,
+              },
+            ]),
+        { name: "date", label: "Fecha", type: "date" as const, half: true, required: true },
+        { name: "time", label: "Hora", type: "time" as const, half: true, required: true },
+        { name: "court", label: "Sede", type: "text" as const, required: true },
+        ...(editingMatch.isFriendly
+          ? []
+          : [
+              {
+                name: "tournamentId",
+                label: "Torneo",
+                type: "select" as const,
+                options: tournamentOptions,
+              },
+              {
+                name: "round",
+                label: "Jornada",
+                type: "number" as const,
+                placeholder: "1",
+                half: true,
+              },
+              {
+                name: "refereeId",
+                label: "Árbitro",
+                type: "select" as const,
+                options: refereeOptions,
+                half: true,
+              },
+            ]),
+      ]
+    : [];
+
+  const editMatchInitial = editingMatch
+    ? {
+        homeTeamId: editingMatch.home?.id ?? "",
+        awayTeamId: editingMatch.away?.id ?? "",
+        date: editingMatch.date,
+        time: editingMatch.time,
+        court: editingMatch.court,
+        tournamentId: editingMatch.tournamentId ?? NO_TOURNAMENT,
+        round: editingMatch.round != null ? String(editingMatch.round) : "",
+        refereeId: editingMatch.refereeId ?? NO_REFEREE,
+      }
+    : undefined;
+
   return (
     <>
       <AdminPageHeader
@@ -211,19 +277,19 @@ function AdminGames() {
                 },
               ]}
               onSubmit={async (values) => {
-                const round = values.round ? Number(values.round) : null;
+                const round = values["round"] ? Number(values["round"]) : null;
+                const refereeId = values["refereeId"];
                 await adminCreateMatch({
                   data: {
                     accessToken: accessToken!,
-                    homeTeamId: values.homeTeamId,
-                    awayTeamId: values.awayTeamId,
-                    date: values.date,
-                    time: values.time,
-                    court: values.court,
+                    homeTeamId: values["homeTeamId"] ?? "",
+                    awayTeamId: values["awayTeamId"] ?? "",
+                    date: values["date"] ?? "",
+                    time: values["time"] ?? "",
+                    court: values["court"] ?? "",
                     tournamentId: tournamentIdFromValue(values["tournamentId"]),
                     round,
-                    refereeId:
-                      values.refereeId && values.refereeId !== NO_REFEREE ? values.refereeId : null,
+                    refereeId: refereeId && refereeId !== NO_REFEREE ? refereeId : null,
                   },
                 });
                 await refreshMatches();
@@ -282,156 +348,204 @@ function AdminGames() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.map((match) => (
-                <TableRow key={match.id}>
-                  <TableCell className="scoreboard text-lg text-navy">
-                    {match.round ? `J${match.round}` : "—"}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2 font-semibold text-navy">
-                      <TeamBadge team={toBadgeTeam(match.home)} size="sm" />
-                      <span className="hidden sm:inline">{match.home?.name ?? "Local"}</span>
-                      <span className="text-muted-foreground">vs</span>
-                      <span className="hidden sm:inline">{match.away?.name ?? "Visitante"}</span>
-                      <TeamBadge team={toBadgeTeam(match.away)} size="sm" />
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden text-sm md:table-cell">
-                    {formatDate(match.date)} · {match.time}
-                  </TableCell>
-                  <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
-                    {match.court}
-                  </TableCell>
-                  <TableCell className="hidden text-sm lg:table-cell">
-                    {match.refereeName ?? "Sin asignar"}
-                  </TableCell>
-                  <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
-                    {match.isFriendly ? (
-                      <Badge variant="orange">Amistoso</Badge>
-                    ) : (
-                      (match.tournamentName ?? "—")
-                    )}
-                  </TableCell>
-                  <TableCell className="scoreboard text-center text-lg text-navy">
-                    {match.status === "finished" ? `${match.homeScore}-${match.awayScore}` : "–"}
-                  </TableCell>
-                  <TableCell>
-                    <MatchStatusBadge status={match.status} />
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex justify-end gap-1">
-                      <AdminFormDialog
-                        triggerLabel="Reprogramar"
-                        title="Reprogramar partido"
-                        submitLabel="Guardar cambios"
-                        trigger={
-                          <Button variant="ghost" size="icon" aria-label="Reprogramar partido">
+              {list.map((match) => {
+                const canEdit = match.status === "scheduled";
+                const matchup = (
+                  <>
+                    <TeamBadge team={toBadgeTeam(match.home)} size="sm" />
+                    <span className="hidden sm:inline">{match.home?.name ?? "Local"}</span>
+                    <span className="text-muted-foreground">vs</span>
+                    <span className="hidden sm:inline">{match.away?.name ?? "Visitante"}</span>
+                    <TeamBadge team={toBadgeTeam(match.away)} size="sm" />
+                  </>
+                );
+                return (
+                  <TableRow
+                    key={match.id}
+                    className={
+                      canEdit ? "cursor-pointer transition-colors hover:bg-muted/50" : undefined
+                    }
+                    onClick={canEdit ? () => setEditingMatch(match) : undefined}
+                  >
+                    <TableCell className="scoreboard text-lg text-navy">
+                      {match.round ? `J${match.round}` : "—"}
+                    </TableCell>
+                    <TableCell>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEditingMatch(match);
+                          }}
+                          aria-label={`Editar partido: ${match.home?.name ?? "Local"} vs ${match.away?.name ?? "Visitante"}`}
+                          className="flex items-center gap-2 rounded-sm text-left font-semibold text-navy focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                        >
+                          {matchup}
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-2 font-semibold text-navy">
+                          {matchup}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden text-sm md:table-cell">
+                      {formatDate(match.date)} · {match.time}
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
+                      {match.court}
+                    </TableCell>
+                    <TableCell className="hidden text-sm lg:table-cell">
+                      {match.refereeName ?? "Sin asignar"}
+                    </TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground xl:table-cell">
+                      {match.isFriendly ? (
+                        <Badge variant="orange">Amistoso</Badge>
+                      ) : (
+                        (match.tournamentName ?? "—")
+                      )}
+                    </TableCell>
+                    <TableCell className="scoreboard text-center text-lg text-navy">
+                      {match.status === "finished" ? `${match.homeScore}-${match.awayScore}` : "–"}
+                    </TableCell>
+                    <TableCell>
+                      <MatchStatusBadge status={match.status} />
+                    </TableCell>
+                    <TableCell onClick={(event) => event.stopPropagation()}>
+                      <div className="flex justify-end gap-1">
+                        {canEdit ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Editar partido"
+                            onClick={() => setEditingMatch(match)}
+                          >
                             <Pencil />
                           </Button>
-                        }
-                        initial={{
-                          date: match.date,
-                          time: match.time,
-                          court: match.court,
-                          tournamentId: match.tournamentId ?? NO_TOURNAMENT,
-                        }}
-                        fields={[
-                          {
-                            name: "date",
-                            label: "Fecha",
-                            type: "date",
-                            half: true,
-                            required: true,
-                          },
-                          { name: "time", label: "Hora", type: "time", half: true, required: true },
-                          { name: "court", label: "Sede", type: "text", required: true },
-                          ...(match.isFriendly
-                            ? []
-                            : [
-                                {
-                                  name: "tournamentId",
-                                  label: "Torneo",
-                                  type: "select" as const,
-                                  options: tournamentOptions,
+                        ) : (
+                          <AdminFormDialog
+                            triggerLabel="Reprogramar"
+                            title="Reprogramar partido"
+                            submitLabel="Guardar cambios"
+                            trigger={
+                              <Button variant="ghost" size="icon" aria-label="Reprogramar partido">
+                                <Pencil />
+                              </Button>
+                            }
+                            initial={{
+                              date: match.date,
+                              time: match.time,
+                              court: match.court,
+                              tournamentId: match.tournamentId ?? NO_TOURNAMENT,
+                            }}
+                            fields={[
+                              {
+                                name: "date",
+                                label: "Fecha",
+                                type: "date",
+                                half: true,
+                                required: true,
+                              },
+                              {
+                                name: "time",
+                                label: "Hora",
+                                type: "time",
+                                half: true,
+                                required: true,
+                              },
+                              { name: "court", label: "Sede", type: "text", required: true },
+                              ...(match.isFriendly
+                                ? []
+                                : [
+                                    {
+                                      name: "tournamentId",
+                                      label: "Torneo",
+                                      type: "select" as const,
+                                      options: tournamentOptions,
+                                    },
+                                  ]),
+                            ]}
+                            onSubmit={async (values) => {
+                              await adminUpdateMatchSchedule({
+                                data: {
+                                  accessToken: accessToken!,
+                                  matchId: match.id,
+                                  date: values["date"] ?? "",
+                                  time: values["time"] ?? "",
+                                  court: values["court"] ?? "",
+                                  tournamentId: match.isFriendly
+                                    ? null
+                                    : tournamentIdFromValue(values["tournamentId"]),
                                 },
-                              ]),
-                        ]}
-                        onSubmit={async (values) => {
-                          await adminUpdateMatchSchedule({
-                            data: {
-                              accessToken: accessToken!,
-                              matchId: match.id,
-                              date: values.date,
-                              time: values.time,
-                              court: values.court,
-                              tournamentId: match.isFriendly
-                                ? null
-                                : tournamentIdFromValue(values["tournamentId"]),
-                            },
-                          });
-                          await refreshMatches();
-                          toast.success("Partido reprogramado");
-                        }}
-                      />
-                      <AdminFormDialog
-                        triggerLabel="Asignar árbitro"
-                        title="Asignar árbitro"
-                        submitLabel="Guardar asignación"
-                        trigger={
-                          <Button variant="ghost" size="icon" aria-label="Asignar árbitro">
-                            <UserCheck />
-                          </Button>
-                        }
-                        initial={{ refereeId: match.refereeId ?? NO_REFEREE }}
-                        fields={[
-                          {
-                            name: "refereeId",
-                            label: "Árbitro",
-                            type: "select",
-                            options: refereeOptions,
-                            required: true,
-                          },
-                        ]}
-                        onSubmit={async (values) => {
-                          await adminAssignReferee({
-                            data: {
-                              accessToken: accessToken!,
-                              matchId: match.id,
-                              refereeId: values.refereeId === NO_REFEREE ? null : values.refereeId,
-                            },
-                          });
-                          await refreshMatches();
-                          toast.success("Asignación actualizada");
-                        }}
-                      />
-                      {match.status !== "cancelled" && match.status !== "finished" && (
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" aria-label="Cancelar partido">
-                              <XCircle className="text-destructive" />
+                              });
+                              await refreshMatches();
+                              toast.success("Partido reprogramado");
+                            }}
+                          />
+                        )}
+                        <AdminFormDialog
+                          triggerLabel="Asignar árbitro"
+                          title="Asignar árbitro"
+                          submitLabel="Guardar asignación"
+                          trigger={
+                            <Button variant="ghost" size="icon" aria-label="Asignar árbitro">
+                              <UserCheck />
                             </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>¿Cancelar este partido?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                El partido quedará marcado como cancelado y dejará de aparecer como
-                                pendiente para los árbitros.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Volver</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => cancel(match)}>
-                                Cancelar partido
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+                          }
+                          initial={{ refereeId: match.refereeId ?? NO_REFEREE }}
+                          fields={[
+                            {
+                              name: "refereeId",
+                              label: "Árbitro",
+                              type: "select",
+                              options: refereeOptions,
+                              required: true,
+                            },
+                          ]}
+                          onSubmit={async (values) => {
+                            await adminAssignReferee({
+                              data: {
+                                accessToken: accessToken!,
+                                matchId: match.id,
+                                refereeId:
+                                  values["refereeId"] === NO_REFEREE
+                                    ? null
+                                    : (values["refereeId"] ?? null),
+                              },
+                            });
+                            await refreshMatches();
+                            toast.success("Asignación actualizada");
+                          }}
+                        />
+                        {match.status !== "cancelled" && match.status !== "finished" && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon" aria-label="Cancelar partido">
+                                <XCircle className="text-destructive" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>¿Cancelar este partido?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  El partido quedará marcado como cancelado y dejará de aparecer
+                                  como pendiente para los árbitros.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Volver</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => cancel(match)}>
+                                  Cancelar partido
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {list.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
@@ -558,6 +672,47 @@ function AdminGames() {
           </div>
         )}
       </Panel>
+      {editingMatch && (
+        <AdminFormDialog
+          key={editingMatch.id}
+          open
+          hideTrigger
+          onOpenChange={(open) => {
+            if (!open) setEditingMatch(null);
+          }}
+          triggerLabel="Editar partido"
+          title="Editar partido"
+          description="Actualiza equipos, fecha, sede, jornada y árbitro."
+          submitLabel="Guardar cambios"
+          fields={editMatchFields}
+          initial={editMatchInitial ?? {}}
+          onSubmit={async (values) => {
+            await adminUpdateMatchSchedule({
+              data: {
+                accessToken: accessToken!,
+                matchId: editingMatch.id,
+                date: values["date"] ?? "",
+                time: values["time"] ?? "",
+                court: values["court"] ?? "",
+                tournamentId: editingMatch.isFriendly
+                  ? null
+                  : tournamentIdFromValue(values["tournamentId"]),
+                ...(editingMatch.isFriendly
+                  ? {}
+                  : {
+                      homeTeamId: values["homeTeamId"] ?? "",
+                      awayTeamId: values["awayTeamId"] ?? "",
+                      round: values["round"] ? Number(values["round"]) : null,
+                      refereeId:
+                        values["refereeId"] === NO_REFEREE ? null : (values["refereeId"] ?? null),
+                    }),
+              },
+            });
+            await refreshMatches();
+            toast.success("Partido actualizado");
+          }}
+        />
+      )}
     </>
   );
 }

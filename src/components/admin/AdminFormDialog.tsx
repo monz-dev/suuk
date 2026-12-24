@@ -48,6 +48,9 @@ interface AdminFormDialogProps {
   initial?: Record<string, string>;
   onSubmit: (values: Record<string, string>) => Promise<void>;
   trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }
 
 export function AdminFormDialog({
@@ -59,8 +62,13 @@ export function AdminFormDialog({
   initial,
   onSubmit,
   trigger,
+  open,
+  onOpenChange,
+  hideTrigger = false,
 }: AdminFormDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = open !== undefined;
+  const dialogOpen = isControlled ? open : internalOpen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>(() => {
@@ -80,7 +88,8 @@ export function AdminFormDialog({
   };
 
   const handleOpenChange = (next: boolean) => {
-    setOpen(next);
+    if (!isControlled) setInternalOpen(next);
+    onOpenChange?.(next);
     if (next) reset();
   };
 
@@ -90,7 +99,7 @@ export function AdminFormDialog({
     setBusy(true);
     try {
       await onSubmit(values);
-      setOpen(false);
+      handleOpenChange(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo guardar.");
     } finally {
@@ -99,14 +108,16 @@ export function AdminFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="orange">
-            <Plus /> {triggerLabel}
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
+      {!hideTrigger && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="orange">
+              <Plus /> {triggerLabel}
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-bold uppercase text-navy">
@@ -125,7 +136,7 @@ export function AdminFormDialog({
               <Label htmlFor={field.name}>{field.label}</Label>
               {field.type === "select" ? (
                 <Select
-                  value={values[field.name]}
+                  value={values[field.name] ?? ""}
                   onValueChange={(value) => setValue(field.name, value)}
                 >
                   <SelectTrigger id={field.name}>
@@ -159,7 +170,12 @@ export function AdminFormDialog({
           )}
 
           <DialogFooter className="col-span-2 mt-2">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={busy}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleOpenChange(false)}
+              disabled={busy}
+            >
               Cancelar
             </Button>
             <Button type="submit" disabled={busy}>

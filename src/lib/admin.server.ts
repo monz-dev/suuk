@@ -179,10 +179,7 @@ function requireSlug(value: string | undefined | null): string {
   return slug;
 }
 
-function normalizeOptionalDate(
-  value: string | null | undefined,
-  label: string,
-): string | null {
+function normalizeOptionalDate(value: string | null | undefined, label: string): string | null {
   if (value === undefined || value === null) return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -201,6 +198,15 @@ function normalizePoints(value: number, label: string): number {
   const num = Number(value);
   if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0) {
     throw new Error(`${label} debe ser un número entero mayor o igual a 0.`);
+  }
+  return num;
+}
+
+function normalizeRound(value: number | null | undefined): number | null {
+  if (value === undefined || value === null) return null;
+  const num = Number(value);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1) {
+    throw new Error("La jornada debe ser un número entero mayor o igual a 1.");
   }
   return num;
 }
@@ -455,11 +461,7 @@ export async function listTeamsForAdmin(accessToken: string): Promise<AdminTeam[
       .select("id, name, coach_name, uniform_color, active")
       .eq("league_id", league.id)
       .order("name"),
-    client
-      .from("players")
-      .select("team_id")
-      .eq("league_id", league.id)
-      .eq("active", true),
+    client.from("players").select("team_id").eq("league_id", league.id).eq("active", true),
   ]);
   if (error) throw new Error(`No se pudieron consultar los equipos: ${error.message}`);
   if (playersError) throw new Error(`No se pudieron contar los jugadores: ${playersError.message}`);
@@ -800,12 +802,12 @@ export async function updateMatchSchedule(
   accessToken: string,
   input: UpdateMatchInput,
 ): Promise<void> {
-  const { client, league } = await requireAdminLeague(accessToken);
+  const { client, profile, league } = await requireAdminLeague(accessToken);
   const matchId = requireText(input.matchId, "El partido");
 
   const { data: match, error: matchError } = await client
     .from("matches")
-    .select("id, is_friendly")
+    .select("id, is_friendly, status")
     .eq("id", matchId)
     .eq("league_id", league.id)
     .maybeSingle();
@@ -817,6 +819,35 @@ export async function updateMatchSchedule(
     start_time: normalizeTime(input.time),
     court: requireText(input.court, "La sede"),
   };
+
+  if (input.homeTeamId !== undefined || input.awayTeamId !== undefined) {
+    if (match.is_friendly) {
+      throw new Error("Los equipos de un partido amistoso no se pueden cambiar.");
+    }
+    if (match.status !== "scheduled") {
+      throw new Error("Solo se pueden modificar los equipos de un partido programado.");
+    }
+    const homeTeamId = requireText(input.homeTeamId, "El equipo local");
+    const awayTeamId = requireText(input.awayTeamId, "El equipo visitante");
+    if (homeTeamId === awayTeamId) {
+      throw new Error("El equipo local y el visitante deben ser diferentes.");
+    }
+    await ensureTeamInLeague(client, league.id, homeTeamId, "El equipo local");
+    await ensureTeamInLeague(client, league.id, awayTeamId, "El equipo visitante");
+    patch.home_team_id = homeTeamId;
+    patch.away_team_id = awayTeamId;
+  }
+
+  if (input.round !== undefined) {
+    if (match.is_friendly) {
+      throw new Error("Un partido amistoso no tiene jornada.");
+    }
+    if (match.status !== "scheduled") {
+      throw new Error("Solo se puede modificar la jornada de un partido programado.");
+    }
+    patch.round_number = normalizeRound(input.round);
+  }
+
   if (match.is_friendly) {
     patch.tournament_id = null;
   } else if (input.tournamentId !== undefined) {
@@ -825,12 +856,42 @@ export async function updateMatchSchedule(
     patch.tournament_id = tournamentId;
   }
 
+  let nextRefereeId: string | null | undefined;
+  if (input.refereeId !== undefined) {
+    if (match.is_friendly) {
+      throw new Error("No se puede cambiar el árbitro de un partido amistoso.");
+    }
+    if (match.status !== "scheduled") {
+      throw new Error("Solo se puede modificar el árbitro de un partido programado.");
+    }
+    nextRefereeId = optionalId(input.refereeId);
+    if (nextRefereeId) await ensureOfficialInLeague(client, league.id, nextRefereeId);
+  }
+
   const { error } = await client
     .from("matches")
     .update(patch)
     .eq("id", matchId)
     .eq("league_id", league.id);
-  if (error) throw new Error(`No se pudo reprogramar el partido: ${error.message}`);
+  if (error) throw new Error(`No se pudo actualizar el partido: ${error.message}`);
+
+  if (nextRefereeId !== undefined) {
+    const { error: deleteError } = await client
+      .from("match_officials")
+      .delete()
+      .eq("match_id", matchId);
+    if (deleteError) {
+      throw new Error(`No se pudo actualizar la asignación: ${deleteError.message}`);
+    }
+    if (nextRefereeId) {
+      const { error: insertError } = await client.from("match_officials").insert({
+        match_id: matchId,
+        user_id: nextRefereeId,
+        assigned_by: profile.id,
+      });
+      if (insertError) throw new Error(`No se pudo asignar el árbitro: ${insertError.message}`);
+    }
+  }
 }
 
 export async function cancelMatch(accessToken: string, matchId: string): Promise<void> {
@@ -876,10 +937,7 @@ export async function getDashboard(accessToken: string): Promise<AdminDashboard>
 
   const [{ count: teams }, { count: players }, { count: matches }, { data: rows, error }] =
     await Promise.all([
-      client
-        .from("teams")
-        .select("id", { count: "exact", head: true })
-        .eq("league_id", league.id),
+      client.from("teams").select("id", { count: "exact", head: true }).eq("league_id", league.id),
       client
         .from("players")
         .select("id", { count: "exact", head: true })
