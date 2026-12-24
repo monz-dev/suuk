@@ -334,7 +334,7 @@ export async function recordCaptureEvent(
   matchId: string,
   input: RecordCaptureEventInput,
 ): Promise<CaptureSaveResult> {
-  const period = Math.max(1, Math.min(5, Math.trunc(input.period)));
+  const period = Math.max(1, Math.min(4, Math.trunc(input.period)));
   if (!UUID_PATTERN.test(input.clientEventId)) {
     throw new Error("Identificador de jugada no válido.");
   }

@@ -1,6 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CloudUpload, Loader2, RefreshCw, Undo2, WifiOff } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  CloudUpload,
+  Loader2,
+  RefreshCw,
+  Undo2,
+  WifiOff,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Panel } from "@/components/admin/AdminPageHeader";
@@ -17,6 +25,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { finishMatchCapture, getMyMatchForCapture } from "@/lib/auth.functions";
 import { useAuth } from "@/lib/auth-context";
 import { toBadgeTeam } from "@/lib/admin-view";
@@ -94,8 +103,9 @@ function CaptureScreen({ data }: { data: CaptureData }) {
   const navigate = useNavigate();
 
   const [period, setPeriod] = useState(() =>
-    Math.max(1, ...data.events.map((event) => event.period)),
+    Math.min(4, Math.max(1, ...data.events.map((event) => event.period))),
   );
+  const [periodOpen, setPeriodOpen] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
   const [finished, setFinished] = useState(match.status === "finished");
 
@@ -154,7 +164,7 @@ function CaptureScreen({ data }: { data: CaptureData }) {
     events.filter((event) => event.side === side && event.kind === "foul").length;
 
   const nextPeriod = () => {
-    setPeriod((current) => Math.min(current + 1, 5));
+    setPeriod((current) => Math.min(current + 1, 4));
   };
 
   const playerById = (id: string) => players.find((player) => player.id === id);
@@ -221,9 +231,43 @@ function CaptureScreen({ data }: { data: CaptureData }) {
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 md:gap-6">
           <ScoreSide team={home} score={score("home")} fouls={teamFouls("home")} />
           <div className="flex flex-col items-center gap-1 text-center">
-            <span className="font-display text-sm font-semibold uppercase tracking-widest">
-              {period <= 4 ? `Periodo ${period}` : "Tiempo extra"}
-            </span>
+            <Popover open={periodOpen} onOpenChange={setPeriodOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  disabled={finished}
+                  aria-label={`Cambiar periodo (actual: ${period})`}
+                  className="flex items-center gap-1 rounded-md border border-navy-foreground/25 bg-navy-foreground/5 px-2.5 py-1 font-display text-sm font-semibold uppercase tracking-widest text-navy-foreground transition-colors hover:bg-navy-foreground/15 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Periodo {period}
+                  <ChevronDown className="size-3.5" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-2" align="center">
+                <p className="px-1 pb-1 text-xs font-semibold uppercase text-muted-foreground">
+                  Seleccionar periodo
+                </p>
+                <div className="grid grid-cols-4 gap-1">
+                  {[1, 2, 3, 4].map((value) => (
+                    <Button
+                      key={value}
+                      type="button"
+                      size="sm"
+                      variant={value === period ? "orange" : "outline"}
+                      className="w-9"
+                      aria-label={`Periodo ${value}`}
+                      aria-pressed={value === period}
+                      onClick={() => {
+                        setPeriod(value);
+                        setPeriodOpen(false);
+                      }}
+                    >
+                      {value}
+                    </Button>
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
           <ScoreSide team={away} score={score("away")} fouls={teamFouls("away")} />
         </div>
@@ -306,7 +350,7 @@ function CaptureScreen({ data }: { data: CaptureData }) {
       </Panel>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-        <Button variant="outline" size="lg" onClick={nextPeriod} disabled={period >= 5 || finished}>
+        <Button variant="outline" size="lg" onClick={nextPeriod} disabled={period >= 4 || finished}>
           Siguiente periodo
         </Button>
         <AlertDialog>
