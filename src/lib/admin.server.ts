@@ -25,6 +25,7 @@ import type {
   SaveLeagueInput,
   SetTournamentTeamInput,
   UpdateMatchInput,
+  UpdateTeamInput,
   UpdateTournamentInput,
 } from "./admin-types";
 
@@ -504,6 +505,22 @@ export async function createTeam(accessToken: string, input: CreateTeamInput): P
   };
 }
 
+export async function updateTeam(accessToken: string, input: UpdateTeamInput): Promise<void> {
+  const { client, league } = await requireAdminLeague(accessToken);
+  const id = requireText(input.teamId, "El equipo");
+  await ensureTeamInLeague(client, league.id, id);
+  const { error } = await client
+    .from("teams")
+    .update({
+      name: requireText(input.name, "El nombre del equipo"),
+      coach_name: input.coachName?.trim() || null,
+      uniform_color: input.uniformColor?.trim() || null,
+    })
+    .eq("id", id)
+    .eq("league_id", league.id);
+  if (error) throw new Error(`No se pudo actualizar el equipo: ${error.message}`);
+}
+
 export async function setTeamActive(
   accessToken: string,
   teamId: string,
@@ -590,6 +607,24 @@ export async function createPlayer(
     active: data.active,
     friendlyOnly,
   };
+}
+
+export async function setPlayerTeam(
+  accessToken: string,
+  playerId: string,
+  teamId: string | null,
+): Promise<void> {
+  const { client, league } = await requireAdminLeague(accessToken);
+  const id = requireText(playerId, "El jugador");
+  await ensurePlayerInLeague(client, league.id, id);
+  const targetTeamId = optionalId(teamId);
+  if (targetTeamId) await ensureTeamInLeague(client, league.id, targetTeamId);
+  const { error } = await client
+    .from("players")
+    .update({ team_id: targetTeamId })
+    .eq("id", id)
+    .eq("league_id", league.id);
+  if (error) throw new Error(`No se pudo actualizar el equipo del jugador: ${error.message}`);
 }
 
 export async function setPlayerActive(
